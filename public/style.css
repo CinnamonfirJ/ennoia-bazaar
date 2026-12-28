@@ -617,3 +617,47 @@ dialog .primary {
     flex-shrink: 0;
   }
 }
+
+#examples {
+  flex-wrap: wrap;
+}
+#examples [data-go="web"] {
+  color: #c6f9d4;
+  border-color: #76c49366;
+}
+.check {
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.check.quote b {
+  white-space: nowrap;
+  color: #c6f9d4;
+}
+.quote small {
+  margin-top: 5px;
+}
+.quote a {
+  color: #c9e3ff;
+}
+#product small {
+  margin: 5px 0;
+}
+#edit #title {
+  min-height: 58px;
+  height: 60px;
+}
+#edit #rows {
+  height: 98px;
+}
+@media (max-width: 730px) {
+  #examples span {
+    width: auto;
+  }
+  #examples {
+    font-size: 12px;
+  }
+  .quote {
+    align-items: start;
+    flex-direction: column;
+  }
+}

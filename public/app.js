@@ -18,6 +18,7 @@ const icon = (i) => '<img alt="" src="/icons/' + i + '.svg">',
 const button = (a, t, c = "") =>
   '<button class="' + c + '" data-go="' + a + '">' + t + "</button>";
 const modes = {
+  web: "Live price agent",
   manual: "Worker board",
   sum: "Totals agent",
   honest: "Sample · Honest worker",
@@ -279,14 +280,15 @@ function composer(mode) {
     sum = mode === "sum",
     cat = mode === "category";
   draft = {
-    mode: sample || sum ? mode : "manual",
+    mode: sample || sum ? mode : cat ? "manual" : "web",
+    query: "",
     title: sample
       ? "Find the PS5 price in USD at each store"
       : sum
         ? "Add the numbers on each line"
         : cat
           ? "Classify each ticket as Billing or Technical"
-          : $("#start input").value,
+          : $("#start input").value || "Compare listed prices across stores",
     rows: sample
       ? state.shops.join("\n")
       : sum
@@ -315,7 +317,9 @@ function edit() {
       (fixed ? "readonly" : "") +
       ' placeholder="Find the price of a PS5 at each store in USD">' +
       esc(draft.title) +
-      '</textarea></label><label>Paste your rows<textarea required id="rows" ' +
+      '</textarea></label><label id="product">Product or model <small>For store searches. Leave blank for different products on direct links.</small><input maxlength="120" id="query" placeholder="e.g. Sony WH-1000XM5" value="' +
+      esc(draft.query || "") +
+      '"></label><label><span id="rowlabel">Paste your rows</span><textarea required id="rows" ' +
       (fixed ? "readonly" : "") +
       ' placeholder="One store, ticket or task per line">' +
       esc(draft.rows) +
@@ -330,7 +334,7 @@ function edit() {
         .filter(([k]) =>
           fixed
             ? ["honest", "lazy"].includes(k)
-            : ["manual", "sum"].includes(k),
+            : ["web", "manual", "sum"].includes(k),
         )
         .map(([k, t]) => '<option value="' + k + '">' + t + "</option>")
         .join("") +
@@ -340,8 +344,20 @@ function edit() {
   );
   $("#kind").value = draft.kind;
   $("#mode").value = draft.mode;
+  $("#edit").prepend($("#mode").parentElement);
   const hint = () => {
+    const web = $("#mode").value === "web";
+    $("#product").hidden = !web;
+    $("#kind").disabled = web;
+    if (web) $("#kind").value = "number";
+    $("#rowlabel").textContent = web
+      ? "Store or product URLs"
+      : "Paste your rows";
+    $("#rows").placeholder = web
+      ? "https://store.com/product/…\nhttps://another-store.com/product/…"
+      : "One item per line";
     $("#hint").textContent = {
+      web: "The agent reads public pages in each store’s currency. Use direct product links for best results. Blocked or ambiguous pages return your reward.",
       manual:
         "A worker can claim this job and enter answers on the local worker board.",
       sum: "Automatically adds comma-separated whole numbers on each line.",
@@ -360,10 +376,23 @@ function edit() {
       .filter(Boolean);
     if (rows.length < 2 || rows.length > 200)
       return error("Paste between 2 and 200 rows.");
+    if ($("#mode").value === "web") {
+      for (const [i, r] of rows.entries()) {
+        if (!/^https?:\/\//i.test(r) || !URL.canParse(r))
+          return error("Row " + (i + 1) + " needs a full website link.");
+        if (
+          new URL(r).pathname === "/" &&
+          !$("#query").value.trim() &&
+          !new URL(r).search
+        )
+          return error("Enter the product name for store searches.");
+      }
+    }
     if (rows.join("\n") !== draft.rows || draft.kind !== $("#kind").value)
       draft.known = {};
     Object.assign(draft, {
       title: $("#title").value,
+      query: $("#query").value.trim(),
       rows: rows.join("\n"),
       kind: $("#kind").value,
       mode: $("#mode").value,
@@ -405,6 +434,9 @@ function checks() {
       " USDC</button></div></form>",
   );
   const update = () => {
+    if (draft.mode === "web")
+      $("#checks").previousElementSibling.textContent =
+        "Mark at least one known price and leave one unknown. Use the listed currency and enter numbers only, such as 1299.99. Every marked price must match.";
     $("#count").textContent =
       rows.length +
       " rows · " +
@@ -466,7 +498,7 @@ function detail(id) {
       j.rows.length +
       " rows · " +
       j.kind +
-      (worker ? "" : " · " + j.count + " checks") +
+      (worker ? "" : " · " + j.count + (j.count === 1 ? " check" : " checks")) +
       "</p>" +
       j.log
         .map(
@@ -478,18 +510,27 @@ function detail(id) {
             "</div>",
         )
         .join("") +
+      (j.mode === "web" && j.status === "Claimed"
+        ? '<p id="progress">Reading pages · ' +
+          (j.progress || 0) +
+          " / " +
+          j.rows.length +
+          "</p>"
+        : "") +
+      (j.errors ? button("fix", "Edit links and retry", "primary") : "") +
       (j.answers
         ? "<h3>Delivered answers</h3>" + button("export", "Download CSV")
         : "") +
       '<div class="scroll">' +
       j.rows
-        .map(
-          (r, i) =>
-            '<div class="check">' +
-            esc(r) +
-            "<b>" +
-            esc(j.answers?.[i] || "") +
-            "</b></div>",
+        .map((r, i) =>
+          j.evidence?.[i]
+            ? priceRow(j.evidence[i], j.answers[i])
+            : '<div class="check">' +
+              esc(r) +
+              "<b>" +
+              esc(j.errors?.[i] || j.answers?.[i] || "") +
+              "</b></div>",
         )
         .join("") +
       "</div>" +
@@ -508,6 +549,33 @@ function detail(id) {
         : ""),
   );
 }
+function priceRow(p, amount) {
+  if (!amount.includes(".")) amount += ".00";
+  else if (amount.split(".")[1].length === 1) amount += "0";
+  p = {
+    ...p,
+    availability: p.availability.replace(/([a-z])([A-Z])/g, "$1 $2"),
+  };
+  return (
+    '<div class="check quote"><div><a target="_blank" rel="noopener noreferrer" href="' +
+    esc(p.url) +
+    '">' +
+    esc(p.name) +
+    " ↗</a><small>" +
+    esc(new URL(p.url).hostname) +
+    " · " +
+    date(p.time) +
+    "</small><small>" +
+    esc(p.source) +
+    " · " +
+    esc(p.availability || "Stock unknown") +
+    "</small></div><b>" +
+    esc(p.currency) +
+    " " +
+    esc(amount) +
+    "</b></div>"
+  );
+}
 modal.onclose = () => {
   if (!modal.open) selected = null;
 };
@@ -517,7 +585,20 @@ document.onclick = (e) => {
   e.preventDefault();
   const [a, id] = b.dataset.go.split(":");
   if (a === "close") modal.close();
-  else if (a === "account")
+  else if (a === "fix") {
+    const j = state.jobs.find((j) => j.id === selected);
+    draft = {
+      mode: "web",
+      title: j.title,
+      query: j.query,
+      rows: j.rows.join("\n"),
+      kind: "number",
+      reward: money(j.reward),
+      known: {},
+    };
+    selected = null;
+    edit();
+  } else if (a === "account")
     show(
       "<h2>Local workspace</h2><p>Payments are simulated. Your 10 USDC limit covers all jobs posted in the last 24 hours, including refunds.</p><p>Custom jobs stay on this computer. Use the worker board to claim and submit them. After submission, checks run automatically. If checks are never revealed within 30 seconds, the worker is paid.</p>",
     );
@@ -552,10 +633,28 @@ document.onclick = (e) => {
     link.href = URL.createObjectURL(
       new Blob(
         [
-          [
-            "Row,Answer",
-            ...j.rows.map((r, i) => cell(r) + "," + cell(j.answers[i])),
-          ].join("\r\n"),
+          (j.evidence
+            ? [
+                "Row,Answer,Currency,Product,Source,Availability,Retrieved UTC",
+                ...j.evidence.map((p, i) =>
+                  [
+                    j.rows[i],
+                    j.answers[i],
+                    p.currency,
+                    p.name,
+                    p.url,
+                    p.availability,
+                    new Date(p.time).toISOString(),
+                  ]
+                    .map(cell)
+                    .join(","),
+                ),
+              ]
+            : [
+                "Row,Answer",
+                ...j.rows.map((r, i) => cell(r) + "," + cell(j.answers[i])),
+              ]
+          ).join("\r\n"),
         ],
         { type: "text/csv" },
       ),
@@ -581,13 +680,17 @@ window.onhashchange = () => {
 async function refresh() {
   try {
     const next = await api();
-    $("#connection").textContent = "Local simulation";
+    $("#connection").textContent = "Simulated payments";
     if (JSON.stringify(next) !== JSON.stringify(state)) {
       const changed =
         selected &&
         state?.jobs.find((j) => j.id === selected)?.status !==
           next.jobs.find((j) => j.id === selected)?.status;
       state = next;
+      const job = state.jobs.find((j) => j.id === selected);
+      if (job && $("#progress"))
+        $("#progress").textContent =
+          "Reading pages · " + (job.progress || 0) + " / " + job.rows.length;
       render();
       if (changed && modal.open) detail(selected);
     }

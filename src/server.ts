@@ -169,7 +169,8 @@ app.use(((err, req, res, next) => {
     .slice(0, 240);
   res.status(409).json({ error: message });
 }) as express.ErrorRequestHandler);
-app.listen(port, host, () => {
+app.listen(port, host, (err?: Error) => {
+  if (err) throw err;
   let running = false;
   if (!live)
     setInterval(async () => {
