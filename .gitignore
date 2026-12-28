@@ -1,0 +1,8 @@
+node_modules/
+.tools/
+target/
+.env*
+!.env.example
+*.sqlite*
+*.log
+data/

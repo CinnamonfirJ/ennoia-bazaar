@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ennoia · Intent board</title>
+    <link href="/style.css" rel="stylesheet" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <strong
+          ><svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true">
+            <g fill="none" stroke="#b7fa74" stroke-width="3">
+              <ellipse
+                cx="20"
+                cy="20"
+                rx="17"
+                ry="7"
+                transform="rotate(-42 20 20)"
+              />
+              <ellipse
+                cx="20"
+                cy="20"
+                rx="17"
+                ry="7"
+                transform="rotate(42 20 20)"
+              />
+            </g></svg
+          >Ennoia</strong
+        ><span id="network">Connecting…</span>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="title">
+        <div>
+          <small>AGENT MARKETPLACE</small>
+          <h1>Intent board</h1>
+        </div>
+        <button id="new">＋ New intent</button>
+      </div>
+      <section class="stats">
+        <article class="budget">
+          <svg id="rings" viewBox="0 0 250 160" aria-hidden="true"></svg
+          ><label>Available budget</label>
+          <h2 id="budget">—</h2>
+          <progress max="1000" value="0"></progress>
+          <p>10 USDC rolling limit · 24 hours</p>
+        </article>
+        <article>
+          <label>Held in escrow</label>
+          <h2 id="held">—</h2>
+          <p id="active"></p>
+        </article>
+        <article>
+          <label>Rewards released</label>
+          <h2 id="released">—</h2>
+          <p id="fees"></p>
+        </article>
+      </section>
+      <div class="cols">
+        <section>
+          <div class="row">
+            <h3>Intents</h3>
+            <select aria-label="Filter intents" id="filter">
+              <option>All statuses</option>
+              <option>Active</option>
+              <option>Completed</option>
+              <option>Cancelled</option>
+            </select>
+          </div>
+          <div id="jobs"></div>
+        </section>
+        <section>
+          <div class="row">
+            <h3>Agent activity</h3>
+            <small id="sync">● LIVE</small>
+          </div>
+          <div id="events"></div>
+        </section>
+      </div>
+      <footer>
+        Ennoia &nbsp; / &nbsp; Automated price requests use sample quotes.
+        <span id="note"></span>
+      </footer>
+    </main>
+    <dialog>
+      <form>
+        <h3>New intent</h3>
+        <p>
+          The worker will buy a sample USD quote for 0.01 USDC. Escrow releases
+          after verification.
+        </p>
+        <label
+          >Asset<select id="asset">
+            <option>XLM</option>
+            <option>BTC</option>
+            <option>ETH</option>
+          </select></label
+        ><label
+          >Reward in USDC<input
+            id="amount"
+            type="number"
+            step=".01"
+            min=".02"
+            max="999"
+            value="1.00"
+            required
+        /></label>
+        <div role="alert" id="error"></div>
+        <div class="row">
+          <button type="button" id="close">Cancel</button
+          ><button type="submit">Fund escrow</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

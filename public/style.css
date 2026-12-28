@@ -1,0 +1,282 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f5f6f3;
+  color: #19221e;
+  font:
+    15px "Segoe UI",
+    Arial,
+    sans-serif;
+}
+.wrap {
+  width: min(1160px, 92%);
+  margin: auto;
+}
+header {
+  background: #132824;
+  color: white;
+}
+header .wrap,
+.title,
+.row,
+strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+header .wrap {
+  height: 76px;
+}
+strong {
+  font-size: 25px;
+  letter-spacing: -1px;
+  gap: 10px;
+}
+#network,
+small,
+time,
+code {
+  font:
+    12px Consolas,
+    monospace;
+}
+#network {
+  border: 1px solid #59716a;
+  padding: 8px 12px;
+  border-radius: 24px;
+  color: #cef5df;
+}
+.title {
+  margin: 48px 0 26px;
+}
+small {
+  color: #537065;
+  letter-spacing: 1.2px;
+}
+h1 {
+  font-size: clamp(30px, 4vw, 46px);
+  letter-spacing: -2px;
+  margin: 6px 0;
+}
+button,
+select,
+input {
+  font: inherit;
+  border-radius: 9px;
+  padding: 11px 15px;
+  border: 1px solid #dfe3dd;
+  background: white;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  border: 0;
+  background: #b7f77b;
+  font-weight: 600;
+}
+button:hover {
+  filter: brightness(0.94);
+}
+button:disabled {
+  opacity: 0.55;
+}
+.stats,
+.cols {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: 1.25fr 1fr 1fr;
+}
+article,
+.cols section,
+dialog {
+  background: white;
+  border: 1px solid #e2e6df;
+  border-radius: 18px;
+  padding: 26px;
+  min-width: 0;
+}
+label {
+  font-weight: 500;
+}
+h2 {
+  font-size: 36px;
+  letter-spacing: -1.6px;
+  margin: 14px 0;
+}
+h2 span {
+  font-size: 14px;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+p,
+footer {
+  color: #64726c;
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 8px 0 0;
+}
+.budget {
+  background: #163e35;
+  color: white;
+  position: relative;
+  overflow: hidden;
+}
+.budget p {
+  color: #c4ddd2;
+}
+#rings {
+  position: absolute;
+  right: -42px;
+  top: 0;
+  width: 58%;
+  opacity: 0.55;
+}
+progress {
+  height: 6px;
+  width: 60%;
+  accent-color: #b7f77b;
+  display: block;
+}
+.cols {
+  grid-template-columns: 1.85fr 1fr;
+  margin-top: 24px;
+  align-items: start;
+}
+.row {
+  min-height: 40px;
+  gap: 10px;
+}
+h3 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: -0.6px;
+}
+select,
+.job button,
+#close {
+  background: #f4f6f3;
+  font-size: 14px;
+  padding: 8px 12px;
+}
+.job,
+.event {
+  border-top: 1px solid #e9ebe7;
+  padding: 19px 0 6px;
+  margin-top: 16px;
+}
+.job b {
+  font-size: 17px;
+}
+.job span {
+  background: #edeafd;
+  color: #584899;
+  padding: 5px 10px;
+  border-radius: 18px;
+  font-size: 13px;
+}
+.job .completed {
+  background: #def6e6;
+  color: #126439;
+}
+.job .cancelled {
+  background: #eee;
+  color: #555;
+}
+.event {
+  padding-left: 18px;
+  position: relative;
+}
+.event:before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 25px;
+  background: #459b75;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+time {
+  float: right;
+  color: #687872;
+}
+a {
+  color: #087354;
+}
+footer {
+  margin: 30px 0;
+}
+dialog {
+  width: min(430px, 92%);
+  padding: 32px;
+}
+dialog::backdrop {
+  background: #10262080;
+}
+form label,
+form input,
+form select {
+  display: block;
+  width: 100%;
+  margin: 14px 0;
+}
+#error,
+.error {
+  color: #ad3825;
+  overflow-wrap: anywhere;
+}
+.empty {
+  text-align: center;
+  padding: 46px 10px;
+  background: #f7f9f6;
+  border-radius: 12px;
+  margin-top: 16px;
+}
+.empty b {
+  font-size: 18px;
+}
+.empty button {
+  margin-top: 16px;
+}
+#events {
+  max-height: 610px;
+  overflow: auto;
+}
+@media (max-width: 760px) {
+  .stats,
+  .cols {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .cols,
+  .budget {
+    grid-column: 1/-1;
+  }
+  .cols {
+    display: block;
+  }
+  .cols section {
+    margin-bottom: 15px;
+  }
+  article,
+  .cols section {
+    padding: 16px;
+  }
+  h2 {
+    font-size: 26px;
+  }
+  .title {
+    margin: 28px 0 16px;
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+  #network {
+    font-size: 11px;
+  }
+  header .wrap {
+    height: 62px;
+  }
+}
