@@ -45,27 +45,33 @@
         <canvas width="840" height="840" aria-hidden="true"></canvas>
         <div class="intro">
           <span class="kicker">AGENT MARKETPLACE</span>
-          <h1>What do you need done?</h1>
-          <p>
-            Paste store links to compare live prices. Add a few prices you
-            already know to check the results automatically.
-          </p>
+          <h1>What are you looking for?</h1>
+          <p>Compare live listings from local sellers and online stores.</p>
           <form id="start">
             <input
-              aria-label="What do you need?"
-              maxlength="300"
-              placeholder="Compare PS5 prices across 20 stores…"
+              aria-label="Product or model"
+              id="productSearch"
+              required
+              maxlength="120"
+              placeholder="Product or model"
+            /><input
+              id="place"
+              aria-label="City or area"
+              placeholder="City or area"
+              maxlength="90"
+              required
             /><button class="primary">
-              Create job <img src="/icons/arrow-up-right.svg" alt="" />
+              Compare <img src="/icons/search.svg" alt="" />
             </button>
           </form>
           <div id="examples">
-            <button data-go="web">Live price lookup</button><span>Samples</span>
+            <button data-go="web">Use my links</button><span>Samples</span>
             <button data-go="honest">Price comparison</button
             ><button data-go="lazy">Catch a lazy worker</button>
           </div>
         </div>
       </div>
+      <section id="comparison" aria-live="polite" hidden></section>
       <section id="stats"></section>
       <section id="content"></section>
     </main>

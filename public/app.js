@@ -667,12 +667,210 @@ document.onclick = (e) => {
     composer(a);
   }
 };
-$("#start").onsubmit = (e) => {
+const comparison = $("#comparison");
+let comparisonData,
+  localOnly = false,
+  storeFilter = "",
+  chosen = new Set();
+function compareView() {
+  const {
+    results,
+    query,
+    country,
+    location: place,
+    checked,
+    unavailable,
+    currency,
+  } = comparisonData;
+  const local = results.filter((o) => o.area);
+  const stores = [...new Set(results.map((o) => o.store))];
+  const visible = results.filter(
+    (o) => (!localOnly || o.area) && (!storeFilter || o.store === storeFilter),
+  );
+  const money = new Intl.NumberFormat("en", {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 2,
+  });
+  comparison.innerHTML =
+    '<div class="section"><h2>' +
+    esc(query) +
+    " · " +
+    esc(place) +
+    '</h2><button id="dismiss">Close</button></div>' +
+    "<p>" +
+    results.length +
+    " listings across " +
+    stores.length +
+    " sources · " +
+    local.length +
+    " local matches</p>" +
+    "<p>" +
+    esc(country) +
+    " online offers may vary in size, condition and model. Confirm stock and delivery with the seller.</p>" +
+    '<div class="tools"><select id="source" aria-label="Store"><option value="">All sources</option>' +
+    stores
+      .map(
+        (s) =>
+          "<option " +
+          (s === storeFilter ? "selected" : "") +
+          ">" +
+          esc(s) +
+          "</option>",
+      )
+      .join("") +
+    '</select><button id="near" ' +
+    (!local.length ? "disabled" : "") +
+    ">" +
+    (localOnly ? "Show all" : "Local only") +
+    '</button><button id="csv">Export CSV</button></div>' +
+    '<div id="offers">' +
+    (visible
+      .map(
+        (o) =>
+          '<article class="offer"><input type="checkbox" aria-label="Select ' +
+          esc(o.name) +
+          ' for checks" value="' +
+          results.indexOf(o) +
+          '" ' +
+          (chosen.has(o.url) ? "checked" : "") +
+          "><div><small>" +
+          esc(o.store) +
+          " · " +
+          esc(o.area || "Online") +
+          " · " +
+          date(o.time) +
+          '</small><a href="' +
+          esc(o.url) +
+          '" target="_blank" rel="noopener noreferrer">' +
+          esc(o.name) +
+          " ↗</a></div><b>" +
+          money.format(o.price) +
+          "</b></article>",
+      )
+      .join("") ||
+      '<p class="empty">' +
+        (results.length
+          ? "No matches for these filters."
+          : "No matching listings found. Try a shorter model name or a larger nearby city.") +
+        "</p>") +
+    "</div>" +
+    '<div class="section"><small>Select two or more listings for optional hidden checks.</small><button class="primary" id="verify">Check prices</button></div>' +
+    "<small>" +
+    esc(
+      checked.length
+        ? "Searched " + checked.join(", ")
+        : "No catalogs responded",
+    ) +
+    esc(
+      unavailable.length
+        ? " · Unavailable here: " + unavailable.join(", ")
+        : "",
+    ) +
+    "</small>";
+  $("#near").onclick = () => {
+    localOnly = !localOnly;
+    storeFilter = "";
+    compareView();
+  };
+  $("#source").onchange = (e) => {
+    storeFilter = e.target.value;
+    localOnly = false;
+    compareView();
+  };
+  $("#dismiss").onclick = () => {
+    comparison.hidden = true;
+    comparisonData = null;
+  };
+  const update = () => {
+    $("#verify").disabled = chosen.size < 2;
+    $("#verify").textContent = "Check prices (" + chosen.size + ")";
+  };
+  $("#offers").onchange = (e) => {
+    const u = results[+e.target.value].url;
+    if (e.target.checked) chosen.add(u);
+    else chosen.delete(u);
+    update();
+  };
+  update();
+  $("#verify").onclick = () => {
+    selected = null;
+    draft = {
+      mode: "web",
+      title: query + " prices in " + place,
+      query: "",
+      rows: [...chosen].join("\n"),
+      kind: "number",
+      reward: "1.00",
+      known: {},
+    };
+    checks();
+  };
+  $("#csv").disabled = !visible.length;
+  $("#csv").onclick = () => {
+    const a = document.createElement("a"),
+      cell = (x) =>
+        '"' +
+        String(x)
+          .replace(/^[\s]*[=+@-]/, "'$&")
+          .replaceAll('"', '""') +
+        '"';
+    a.href = URL.createObjectURL(
+      new Blob(
+        [
+          [
+            "Product,Store,Area,Currency,Price,URL,Checked UTC",
+            ...visible.map((o) =>
+              [
+                o.name,
+                o.store,
+                o.area || country,
+                currency,
+                o.price,
+                o.url,
+                new Date(o.time).toISOString(),
+              ]
+                .map(cell)
+                .join(","),
+            ),
+          ].join("\r\n"),
+        ],
+        { type: "text/csv" },
+      ),
+    );
+    a.download = "ennoia-prices.csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+}
+$("#start").onsubmit = async (e) => {
   e.preventDefault();
-  selected = null;
-  composer("create");
+  const btn = $("#start button"),
+    product = $("#productSearch").value.trim(),
+    location = $("#place").value.trim();
+  btn.disabled = true;
+  comparison.hidden = false;
+  comparison.innerHTML =
+    '<p class="empty">Searching stores for ' +
+    esc(product) +
+    " in " +
+    esc(location) +
+    "…</p>";
+  comparison.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  try {
+    comparisonData = await api("/discover", { product, location });
+    chosen.clear();
+    storeFilter = "";
+    localOnly = false;
+    compareView();
+  } catch (e) {
+    comparison.innerHTML = '<p class="empty">' + esc(e.message) + "</p>";
+  } finally {
+    btn.disabled = false;
+  }
 };
 window.onhashchange = () => {
+  comparison.hidden = page() !== "overview" || !comparisonData;
   filter = "All";
   search = "";
   if (state) render();

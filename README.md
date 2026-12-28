@@ -4,6 +4,10 @@ Post a batch of questions, include a few private checks and release the reward w
 
 ## Run locally
 
+On Overview, enter a product or model and a city or area, then choose Compare. Add the country for less common locations. The comparison reads public catalog listings directly. Prices are sorted in the market currency. Local results use the seller area from Jiji when available. Online offers do not guarantee local inventory, shipping or pickup. Compare sizes, model variants and condition before choosing. Filter by source, export CSV or select multiple offers to run an optional separate hidden-check job. The latter visits the product URLs again and may fail if a merchant blocks access or changes a price.
+
+POST /api/batches/discover accepts {"product":"air fryer","location":"Ikeja, Lagos"}. This lookup has no reward or worker claim. The product goes to the selected public catalogs and the area goes to the regional listings search. Coverage is limited to Jumia and Jiji in Nigeria, Kenya, Ghana and Uganda, plus Pointek, Supermart and SIMS in Nigeria. The US and UK have single online catalog coverage via Abt and Scan respectively. Retailer availability and markup can change. Unreadable sources appear separately.
+
 Use Node 26. Run `npm ci`, then `npm run demo`. Open http://127.0.0.1:4317. Use one process per database. Run `npm run check` and `npm test` for validation.
 
 - **Live price agent** reads 2–200 public product URLs automatically. Use one URL per line. Enter the product name or model for store homepages, or leave it blank for a mix of direct product pages. The title describes the job. The product field controls matching. Store search uses public links and GET search forms. A single matching product is required. The worker reads HTML product offers, metadata and visible prices. It does not log in, run store JavaScript, bypass blocks or convert currencies. Enter checks as decimal prices in the listed currency without grouping separators. Out-of-stock listings can still have prices. Review availability, source and retrieval time in the results or CSV.

@@ -1,5 +1,6 @@
 import express from "express";
 import { Batches, catalog } from "./batches.ts";
+import { discover } from "./discovery.ts";
 import { randomUUID, generateKeyPairSync, sign, verify } from "node:crypto";
 import { Market, prices, tasks, type Job, type Rail } from "./market.ts";
 import { mkdirSync } from "node:fs";
@@ -102,6 +103,10 @@ app.get("/quote", (req, res) => {
   );
 });
 const batches = new Batches(market.db);
+app.post("/api/batches/discover", async (req, res) => {
+  const { product, location } = req.body;
+  res.json(await discover(product, location));
+});
 app.get("/api/batches", (_, res) => res.json(batches.state()));
 app.post("/api/batches", (req, res) => {
   if (live) throw Error("Batch contract unavailable. Start in local mode.");

@@ -661,3 +661,79 @@ dialog .primary {
     flex-direction: column;
   }
 }
+
+#start #place {
+  border-left: 1px solid #ffffff38;
+  border-radius: 0;
+  flex: 0.7;
+}
+#comparison {
+  margin: 20px 0;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 24px;
+  background: #131820;
+}
+#comparison .section {
+  margin: 0 0 14px;
+  flex-wrap: wrap;
+}
+#comparison p {
+  max-width: none;
+}
+#offers {
+  max-height: 55vh;
+  overflow: auto;
+  margin-bottom: 18px;
+}
+.offer {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  border-radius: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  padding: 18px 8px;
+}
+.offer input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.offer div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.offer small {
+  margin-bottom: 7px;
+  color: #9bc8f5;
+}
+.offer b {
+  white-space: nowrap;
+  color: #c2f3ce;
+}
+#comparison .tools button {
+  justify-content: center;
+}
+@media (max-width: 730px) {
+  #start #place {
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  #comparison {
+    padding: 14px;
+  }
+  .offer {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .offer b {
+    margin-left: 28px;
+    width: 100%;
+  }
+  #comparison .tools select {
+    flex-basis: 100%;
+  }
+}
