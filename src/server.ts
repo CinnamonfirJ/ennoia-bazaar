@@ -1,4 +1,5 @@
 import express from "express";
+import { Batches, catalog } from "./batches.ts";
 import { randomUUID, generateKeyPairSync, sign, verify } from "node:crypto";
 import { Market, prices, tasks, type Job, type Rail } from "./market.ts";
 import { mkdirSync } from "node:fs";
@@ -31,8 +32,13 @@ app.use((req, res, next) => {
   );
   next();
 });
-app.use(express.json({ limit: "4kb" }));
+app.use(express.json({ limit: "512kb" }));
 app.use(express.static("public"));
+app.use("/icons", express.static("node_modules/lucide-static/icons"));
+app.use(
+  "/fonts",
+  express.static("node_modules/@fontsource-variable/manrope/files"),
+);
 const keys = generateKeyPairSync("ed25519");
 const local: Rail = {
   name: "Local simulation",
@@ -95,6 +101,58 @@ app.get("/quote", (req, res) => {
     ),
   );
 });
+const batches = new Batches(market.db);
+app.get("/api/batches", (_, res) => res.json(batches.state()));
+app.post("/api/batches", (req, res) => {
+  if (live) throw Error("Batch contract unavailable. Start in local mode.");
+  res.status(201).json(batches.post(req.body));
+});
+app.post("/api/batches/:id/:action", (req, res) => {
+  const { id, action } = req.params;
+  if (
+    !["cancel", "claim", "submit"].includes(action) ||
+    !batches
+      .all()
+      .some((b) => b.id === id && (action === "cancel" || b.mode === "manual"))
+  )
+    return res.sendStatus(403);
+  res.json(batches.action(id, action, req.body.answers));
+});
+app.get("/sample-data/:id", (req, res) => {
+  const challenge = "catalog:" + req.params.id + ":1";
+  const sig = req.get("X-Demo-Signature");
+  if (!sig) return res.status(402).json({ challenge });
+  if (
+    !verify(
+      null,
+      Buffer.from(challenge),
+      keys.publicKey,
+      Buffer.from(sig, "base64"),
+    )
+  )
+    return res.sendStatus(403);
+  res.json({ answers: catalog, receipt: "local-" + req.params.id });
+});
+async function buyCatalog(id: string) {
+  const endpoint = origin + "/sample-data/" + id;
+  const first = await fetch(endpoint);
+  if (
+    first.status !== 402 ||
+    (await first.json()).challenge !== "catalog:" + id + ":1"
+  )
+    throw Error("Invalid sample price");
+  const response = await fetch(endpoint, {
+    headers: {
+      "X-Demo-Signature": sign(
+        null,
+        Buffer.from("catalog:" + id + ":1"),
+        keys.privateKey,
+      ).toString("base64"),
+    },
+  });
+  if (!response.ok) throw Error("Sample payment failed");
+  return response.json();
+}
 app.get("/api/state", (_, res) => res.json(market.state()));
 app.post("/api/intents", async (req, res) => {
   const { symbol, reward, id } = req.body;
@@ -112,6 +170,19 @@ app.use(((err, req, res, next) => {
   res.status(409).json({ error: message });
 }) as express.ErrorRequestHandler);
 app.listen(port, host, () => {
+  let running = false;
+  if (!live)
+    setInterval(async () => {
+      if (running) return;
+      running = true;
+      try {
+        await batches.tick(buyCatalog);
+      } catch (e) {
+        console.error(e);
+      } finally {
+        running = false;
+      }
+    }, 1800);
   console.log("Ennoia • " + origin + " • " + rail.name);
   setInterval(() => {
     if (!market.busy) market.step().catch(() => {});

@@ -1,164 +1,598 @@
 const $ = (s) => document.querySelector(s),
+  modal = $("dialog");
+const esc = (s) =>
+  String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const icon = (i) => '<img alt="" src="/icons/' + i + '.svg">',
   money = (n) => (n / 100).toFixed(2),
-  safe = (s) =>
-    String(s)
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;");
-const modal = $("dialog");
-let state, key;
-$("#rings").innerHTML = Array.from(
-  { length: 24 },
-  (_, i) =>
-    '<ellipse cx="145" cy="95" rx="116" ry="42" fill="none" stroke="#b7f77b" stroke-width=".8" transform="rotate(' +
-    (-75 + i * 4) +
-    ' 145 95)"/>',
-).join("");
-function openForm() {
-  key = crypto.randomUUID();
-  $("#error").textContent = "";
-  modal.showModal();
-}
-$("#new").onclick = openForm;
-$("#close").onclick = () => modal.close();
-async function send(path, data = {}) {
-  const res = await fetch("/api/intents" + path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Ennoia": "dashboard" },
-    body: JSON.stringify(data),
-  });
-  const body = await res.json();
-  if (!res.ok) throw Error(body.error);
-}
-$("form").onsubmit = async (e) => {
-  e.preventDefault();
-  const button = e.submitter;
-  button.disabled = true;
-  try {
-    await send("", {
-      id: key,
-      symbol: $("#asset").value,
-      reward: $("#amount").value,
+  date = (t) =>
+    new Date(t).toLocaleString([], {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
     });
-    modal.close();
-  } catch (err) {
-    $("#error").textContent = err.message;
-  } finally {
-    button.disabled = false;
-    refresh();
-  }
+const button = (a, t, c = "") =>
+  '<button class="' + c + '" data-go="' + a + '">' + t + "</button>";
+const modes = {
+  manual: "Worker board",
+  sum: "Totals agent",
+  honest: "Sample · Honest worker",
+  lazy: "Sample · Lazy worker",
 };
-function link(hash, title) {
-  return /^[a-f0-9]{64}$/.test(hash)
-    ? ' <a target="_blank" rel="noopener" href="https://stellar.expert/explorer/testnet/tx/' +
-        hash +
-        '">' +
-        title +
-        " ↗</a>"
-    : "";
+const pages = {
+  overview: "Overview",
+  jobs: "My jobs",
+  worker: "Worker board",
+  activity: "Activity",
+};
+let state,
+  filter = "All",
+  search = "",
+  draft,
+  timeout;
+const page = () =>
+  Object.hasOwn(pages, location.hash.slice(1))
+    ? location.hash.slice(1)
+    : "overview";
+const open = (j) => !["Paid", "Refunded"].includes(j.status);
+function notify(t) {
+  $("#toast").textContent = t;
+  clearTimeout(timeout);
+  timeout = setTimeout(() => ($("#toast").textContent = ""), 4500);
 }
-const active = (j) => !["completed", "cancelled"].includes(j.stage);
-function render() {
-  const { jobs, events, held, spent, released, fees, network } = state;
-  $("#network").textContent = network;
-  $("#note").textContent =
-    network === "Local simulation"
-      ? "All balances and payments are simulated."
-      : "Payments use testnet USDC.";
-  for (const [name, value] of Object.entries({
-    budget: 1000 - spent,
-    held,
-    released,
-  }))
-    $("#" + name).innerHTML = money(value) + " <span>USDC</span>";
-  $("progress").value = 1000 - spent;
-  $("#active").textContent = jobs.filter(active).length + " active intents";
-  $("#fees").textContent = money(fees) + " USDC in data fees";
-  const filter = $("#filter").value;
-  const list = jobs.filter(
-    (j) =>
-      filter === "All statuses" ||
-      (filter === "Active" ? active(j) : filter.toLowerCase() === j.stage),
+async function api(path = "", data) {
+  const r = await fetch(
+    "/api/batches" + path,
+    data
+      ? {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Ennoia": "dashboard",
+          },
+          body: JSON.stringify(data),
+        }
+      : {},
   );
-  $("#jobs").innerHTML =
-    list
+  if (!r.ok)
+    throw Error((await r.json().catch(() => ({}))).error || "Request failed");
+  return r.json();
+}
+function show(html) {
+  modal.innerHTML =
+    '<div class="close">' +
+    button("close", icon("x")) +
+    "</div>" +
+    html +
+    '<p role="alert"></p>';
+  if (!modal.open) modal.showModal();
+  modal.scrollTop = 0;
+}
+const templates = [
+  [
+    "honest",
+    "shopping-bag",
+    "Compare prices",
+    "20 sample stores · 5 hidden checks",
+  ],
+  [
+    "sum",
+    "calculator",
+    "Add up line items",
+    "Run your own numbers or use ours",
+  ],
+  [
+    "category",
+    "tags",
+    "Classify support tickets",
+    "Collect one category per ticket",
+  ],
+];
+function list() {
+  const worker = page() === "worker";
+  const jobs = state.jobs.filter(
+    (j) =>
+      (!worker ||
+        (j.mode === "manual" && ["Open", "Claimed"].includes(j.status))) &&
+      (filter === "All" ||
+        filter === j.status ||
+        (filter === "Active" && open(j))) &&
+      j.title.toLowerCase().includes(search.toLowerCase()),
+  );
+  $("#list").innerHTML =
+    jobs
+      .slice(0, page() === "overview" ? 4 : undefined)
       .map(
         (j) =>
-          '<div class="job"><div class="row"><b>' +
-          safe(j.symbol) +
-          ' / USD quote</b><span class="' +
-          safe(j.stage) +
+          '<button class="job" data-go="detail:' +
+          j.id +
+          '"><i>' +
+          icon(
+            j.kind === "category"
+              ? "tags"
+              : j.mode === "sum"
+                ? "calculator"
+                : "layers",
+          ) +
+          "</i><div><b>" +
+          esc(j.title) +
+          "</b><small>" +
+          j.rows.length +
+          " rows · " +
+          (worker ? "" : j.count + " checks · ") +
+          modes[j.mode] +
+          '</small></div><span class="pill ' +
+          j.status +
           '">' +
-          safe(j.stage) +
-          '</span></div><div class="row"><p><code>#' +
-          safe(j.id.slice(0, 8)) +
-          "</code> · " +
+          j.status +
+          "</span><b>" +
           money(j.reward) +
-          " USDC" +
-          (j.quote ? " · $" + safe(j.quote.usd) : "") +
-          link(j.receipts.data, "Data") +
-          link(j.receipts.release, "Release") +
-          "</p>" +
-          (j.stage === "open"
-            ? '<button data-action="cancel" data-id="' +
-              safe(j.id) +
-              '">Cancel</button>'
-            : "") +
-          "</div>" +
-          (j.error
-            ? '<p class="error">' +
-              safe(j.error) +
-              '</p><button data-action="retry" data-id="' +
-              safe(j.id) +
-              '">Retry step</button>'
-            : "") +
-          "</div>",
+          " USDC</b>" +
+          icon("chevron-right") +
+          "</button>",
       )
       .join("") ||
-    '<div class="empty"><b>' +
-      (jobs.length ? "No matching intents" : "Request your first quote") +
-      '</b><p>Fund a reward and watch the agents settle it.</p><button data-action="new">Create intent</button></div>';
-  $("#events").innerHTML =
-    events
-      .map(
-        (e) =>
-          '<div class="event"><time>' +
-          new Date(e.at).toLocaleTimeString() +
-          "</time><b>" +
-          safe(e.actor) +
-          "</b><p>" +
-          safe(e.message) +
-          link(e.receipt, "View") +
-          "</p><code>#" +
-          safe(e.job.slice(0, 8)) +
-          "</code></div>",
-      )
-      .join("") || "<p>Waiting for a request…</p>";
+    '<p class="empty">' +
+      (worker
+        ? "No open jobs for workers. Post a custom job to the worker board."
+        : "No matching jobs yet.") +
+      "</p>";
 }
-$("#jobs").onclick = async (e) => {
-  const { action, id } = e.target.dataset;
-  if (action === "new") return openForm();
-  if (action) {
-    try {
-      await send("/" + id + "/" + action);
-    } catch (e) {
-      alert(e.message);
+function render() {
+  const { jobs, available } = state,
+    p = page(),
+    overview = p === "overview";
+  $("nav").innerHTML = Object.entries(pages)
+    .map(
+      ([k, t]) =>
+        '<a class="' +
+        (k === p ? "active" : "") +
+        '" href="#' +
+        k +
+        '">' +
+        t +
+        "</a>",
+    )
+    .join("");
+  $("#hero").hidden = !overview;
+  const total = (f) => jobs.filter(f).reduce((n, j) => n + j.reward, 0);
+  $("#stats").hidden = !overview;
+  $("#stats").innerHTML = [
+    ["wallet", "Available budget", money(available), "USDC"],
+    ["lock-keyhole", "In escrow", money(total(open)), "USDC"],
+    [
+      "circle-check",
+      "Paid to workers",
+      money(total((j) => j.status === "Paid")),
+      "USDC",
+    ],
+    ["layers", "Active jobs", jobs.filter(open).length, ""],
+  ]
+    .map(
+      ([i, t, n, u]) =>
+        "<article><small>" +
+        icon(i) +
+        t +
+        "</small><strong>" +
+        n +
+        " <em>" +
+        u +
+        "</em></strong></article>",
+    )
+    .join("");
+  const header = (title, side = "") =>
+    '<div class="section"><h2>' + title + "</h2>" + side + "</div>";
+  const create = button("create", icon("plus") + " New job", "primary");
+  const cards =
+    '<div class="templates">' +
+    templates
+      .map(([a, i, t, d]) =>
+        button(
+          a,
+          "<i>" +
+            icon(i) +
+            "</i>" +
+            icon("arrow-up-right") +
+            "<b>" +
+            t +
+            "</b><small>" +
+            d +
+            "</small>",
+        ),
+      )
+      .join("") +
+    "</div>";
+  if (p === "activity") {
+    $("#content").innerHTML =
+      header("Activity") +
+      (jobs
+        .flatMap((j) => j.log.map((l) => ({ ...l, j })))
+        .sort((a, b) => b.at - a.at)
+        .map((l) =>
+          button(
+            "detail:" + l.j.id,
+            "<i>" +
+              icon("activity") +
+              "</i><div><b>" +
+              esc(l.text) +
+              "</b><small>" +
+              esc(l.j.title) +
+              "</small></div><small>" +
+              date(l.at) +
+              "</small>",
+            "job",
+          ),
+        )
+        .join("") || '<p class="empty">Job events will appear here.</p>');
+    return;
+  }
+  if (overview && !jobs.length) {
+    $("#content").innerHTML = header("Start with a template", create) + cards;
+    return;
+  }
+  const old = $("#search") === document.activeElement;
+  $("#content").innerHTML =
+    header(
+      overview ? "Recent jobs" : pages[p],
+      overview ? '<a href="#jobs">View all ↗</a>' : create,
+    ) +
+    (overview
+      ? ""
+      : '<div class="tools"><input id="search" placeholder="Search jobs" aria-label="Search jobs" value="' +
+        esc(search) +
+        '"><select aria-label="Filter status" id="filter">' +
+        (p === "worker"
+          ? ["All", "Open", "Claimed"]
+          : ["All", "Active", "Paid", "Refunded"]
+        )
+          .map(
+            (x) =>
+              "<option " +
+              (filter === x ? "selected" : "") +
+              ">" +
+              x +
+              "</option>",
+          )
+          .join("") +
+        "</select></div>") +
+    '<div id="list"></div>' +
+    (overview ? header("Templates") + cards : "");
+  list();
+  if (!overview) {
+    $("#search").oninput = (e) => {
+      search = e.target.value;
+      list();
+    };
+    $("#filter").onchange = (e) => {
+      filter = e.target.value;
+      list();
+    };
+    if (old) $("#search").focus();
+  }
+}
+function composer(mode) {
+  const sample = ["honest", "lazy"].includes(mode),
+    sum = mode === "sum",
+    cat = mode === "category";
+  draft = {
+    mode: sample || sum ? mode : "manual",
+    title: sample
+      ? "Find the PS5 price in USD at each store"
+      : sum
+        ? "Add the numbers on each line"
+        : cat
+          ? "Classify each ticket as Billing or Technical"
+          : $("#start input").value,
+    rows: sample
+      ? state.shops.join("\n")
+      : sum
+        ? "23, 10, 7\n9, 17\n8, 14, 30\n15, 22"
+        : cat
+          ? "My invoice is missing\nThe app crashes on startup\nI was billed twice"
+          : "",
+    kind: cat ? "category" : "number",
+    reward: "1.00",
+    known: sample
+      ? { 0: "420.99", 4: "488.99", 8: "473.99", 12: "458.99", 16: "443.99" }
+      : sum
+        ? { 0: "40" }
+        : cat
+          ? { 0: "Billing" }
+          : {},
+  };
+  edit();
+}
+function edit() {
+  const fixed = ["honest", "lazy"].includes(draft.mode);
+  show(
+    "<small>STEP 1 / 2</small><h2>" +
+      (fixed ? "Sample job" : "New job") +
+      '</h2><form id="edit"><label>What do you need?<textarea required maxlength="300" id="title" ' +
+      (fixed ? "readonly" : "") +
+      ' placeholder="Find the price of a PS5 at each store in USD">' +
+      esc(draft.title) +
+      '</textarea></label><label>Paste your rows<textarea required id="rows" ' +
+      (fixed ? "readonly" : "") +
+      ' placeholder="One store, ticket or task per line">' +
+      esc(draft.rows) +
+      '</textarea></label><small>2–200 rows · One answer per line</small><div class="tools"><label>Answer type<select id="kind">' +
+      (fixed || draft.mode === "sum"
+        ? '<option value="number">Number</option>'
+        : '<option value="number">Number</option><option value="category">Category</option>') +
+      '</select></label><label>Reward (USDC)<input type="number" step=".01" min=".02" required id="reward" value="' +
+      esc(draft.reward) +
+      '"></label></div><label>Worker<select id="mode">' +
+      Object.entries(modes)
+        .filter(([k]) =>
+          fixed
+            ? ["honest", "lazy"].includes(k)
+            : ["manual", "sum"].includes(k),
+        )
+        .map(([k, t]) => '<option value="' + k + '">' + t + "</option>")
+        .join("") +
+      '</select></label><p id="hint"></p><button class="primary">Set hidden checks ' +
+      icon("arrow-right") +
+      "</button></form>",
+  );
+  $("#kind").value = draft.kind;
+  $("#mode").value = draft.mode;
+  const hint = () => {
+    $("#hint").textContent = {
+      manual:
+        "A worker can claim this job and enter answers on the local worker board.",
+      sum: "Automatically adds comma-separated whole numbers on each line.",
+      honest: "Uses sample prices and a simulated 0.01 USDC data purchase.",
+      lazy: "Guesses every price without buying data. Failed checks trigger a refund.",
+    }[$("#mode").value];
+  };
+  $("#mode").onchange = hint;
+  hint();
+  $("#edit").onsubmit = (e) => {
+    e.preventDefault();
+    const rows = $("#rows")
+      .value.trim()
+      .split(/\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (rows.length < 2 || rows.length > 200)
+      return error("Paste between 2 and 200 rows.");
+    if (rows.join("\n") !== draft.rows || draft.kind !== $("#kind").value)
+      draft.known = {};
+    Object.assign(draft, {
+      title: $("#title").value,
+      rows: rows.join("\n"),
+      kind: $("#kind").value,
+      mode: $("#mode").value,
+      reward: $("#reward").value,
+    });
+    checks();
+  };
+}
+function error(msg) {
+  $("[role=alert]").textContent = msg;
+  modal.scrollTop = modal.scrollHeight;
+}
+function checks() {
+  const rows = draft.rows.split("\n");
+  show(
+    '<small>STEP 2 / 2</small><h2>Hidden checks</h2><p>Mark rows you know and enter their answers. Workers see every row without the marks. Every check must match for automatic payment.</p><form id="checks"><div class="scroll">' +
+      rows
+        .map(
+          (r, i) =>
+            '<div class="check"><label><input type="checkbox" data-i="' +
+            i +
+            '" ' +
+            (i in draft.known ? "checked" : "") +
+            ">" +
+            esc(r) +
+            '</label><input aria-label="Expected answer ' +
+            (i + 1) +
+            '" placeholder="Answer" ' +
+            (i in draft.known ? "required" : "hidden") +
+            ' value="' +
+            esc(draft.known[i] || "") +
+            '"></div>',
+        )
+        .join("") +
+      '</div><p id="count"></p><div class="tools">' +
+      button("back", "Back") +
+      '<button class="primary">Post job · ' +
+      esc(draft.reward) +
+      " USDC</button></div></form>",
+  );
+  const update = () => {
+    $("#count").textContent =
+      rows.length +
+      " rows · " +
+      modal.querySelectorAll(":checked").length +
+      " hidden checks · Simulated escrow";
+  };
+  update();
+  $("#checks").onchange = (e) => {
+    if (e.target.type === "checkbox") {
+      const a = e.target.parentNode.nextElementSibling;
+      a.hidden = !e.target.checked;
+      a.required = e.target.checked;
+      update();
     }
-    refresh();
+  };
+  $("#checks").onsubmit = async (e) => {
+    e.preventDefault();
+    const checks = [...modal.querySelectorAll(":checked")].map((c) => ({
+      index: +c.dataset.i,
+      value: c.parentNode.nextElementSibling.value,
+    }));
+    await post("", { ...draft, known: undefined, rows, checks }, e.submitter);
+  };
+}
+async function post(path, data, btn) {
+  btn.disabled = true;
+  try {
+    const j = await api(path, data);
+    modal.close();
+    $("#start input").value = "";
+    location.hash = "jobs";
+    filter = "All";
+    search = "";
+    await refresh();
+    detail(j.id);
+  } catch (e) {
+    error(e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+let selected;
+function detail(id) {
+  const j = state.jobs.find((x) => x.id === id);
+  if (!j) return;
+  selected = id;
+  const manual = j.mode === "manual",
+    worker = page() === "worker";
+  show(
+    "<small>" +
+      modes[j.mode] +
+      " · " +
+      j.status +
+      "</small><h2>" +
+      esc(j.title) +
+      "</h2><p>" +
+      money(j.reward) +
+      " USDC · " +
+      j.rows.length +
+      " rows · " +
+      j.kind +
+      (worker ? "" : " · " + j.count + " checks") +
+      "</p>" +
+      j.log
+        .map(
+          (l) =>
+            '<div class="event"><small>' +
+            date(l.at) +
+            "</small>" +
+            esc(l.text) +
+            "</div>",
+        )
+        .join("") +
+      (j.answers
+        ? "<h3>Delivered answers</h3>" + button("export", "Download CSV")
+        : "") +
+      '<div class="scroll">' +
+      j.rows
+        .map(
+          (r, i) =>
+            '<div class="check">' +
+            esc(r) +
+            "<b>" +
+            esc(j.answers?.[i] || "") +
+            "</b></div>",
+        )
+        .join("") +
+      "</div>" +
+      (worker && manual && j.status === "Claimed"
+        ? '<label>Answers in row order<textarea id="answers" placeholder="One ' +
+          j.kind +
+          ' per line"></textarea></label>' +
+          button("submit", "Lock answers", "primary")
+        : worker && manual && j.status === "Open"
+          ? button("claim", "Claim job", "primary")
+          : !worker && j.status === "Open"
+            ? button("cancel", "Cancel job")
+            : "") +
+      (!worker && manual && ["Open", "Claimed"].includes(j.status)
+        ? button("board", "Go to worker board", "primary")
+        : ""),
+  );
+}
+modal.onclose = () => {
+  if (!modal.open) selected = null;
+};
+document.onclick = (e) => {
+  const b = e.target.closest("[data-go]");
+  if (!b) return;
+  e.preventDefault();
+  const [a, id] = b.dataset.go.split(":");
+  if (a === "close") modal.close();
+  else if (a === "account")
+    show(
+      "<h2>Local workspace</h2><p>Payments are simulated. Your 10 USDC limit covers all jobs posted in the last 24 hours, including refunds.</p><p>Custom jobs stay on this computer. Use the worker board to claim and submit them. After submission, checks run automatically. If checks are never revealed within 30 seconds, the worker is paid.</p>",
+    );
+  else if (a === "back") {
+    draft.known = Object.fromEntries(
+      [...modal.querySelectorAll(":checked")].map((c) => [
+        c.dataset.i,
+        c.parentNode.nextElementSibling.value,
+      ]),
+    );
+    edit();
+  } else if (a === "detail") detail(id);
+  else if (a === "board") {
+    modal.close();
+    location.hash = "worker";
+  } else if (["claim", "cancel", "submit"].includes(a)) {
+    const job = selected;
+    api(
+      "/" + job + "/" + a,
+      a === "submit" ? { answers: $("#answers").value.trim().split(/\n/) } : {},
+    )
+      .then(async () => {
+        await refresh();
+        detail(job);
+      })
+      .catch((e) => error(e.message));
+  } else if (a === "export") {
+    const j = state.jobs.find((x) => x.id === selected),
+      link = document.createElement("a");
+    const cell = (x) =>
+      '"' + (/^[=+@-]/.test(x) ? "'" : "") + x.replaceAll('"', '""') + '"';
+    link.href = URL.createObjectURL(
+      new Blob(
+        [
+          [
+            "Row,Answer",
+            ...j.rows.map((r, i) => cell(r) + "," + cell(j.answers[i])),
+          ].join("\r\n"),
+        ],
+        { type: "text/csv" },
+      ),
+    );
+    link.download = "ennoia-" + j.id + ".csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  } else {
+    selected = null;
+    composer(a);
   }
 };
-$("#filter").onchange = render;
+$("#start").onsubmit = (e) => {
+  e.preventDefault();
+  selected = null;
+  composer("create");
+};
+window.onhashchange = () => {
+  filter = "All";
+  search = "";
+  if (state) render();
+};
 async function refresh() {
   try {
-    const next = await (await fetch("/api/state")).json();
-    if (JSON.stringify(state) !== JSON.stringify(next)) {
+    const next = await api();
+    $("#connection").textContent = "Local simulation";
+    if (JSON.stringify(next) !== JSON.stringify(state)) {
+      const changed =
+        selected &&
+        state?.jobs.find((j) => j.id === selected)?.status !==
+          next.jobs.find((j) => j.id === selected)?.status;
       state = next;
       render();
+      if (changed && modal.open) detail(selected);
     }
-    $("#sync").textContent = "● LIVE";
   } catch {
-    $("#sync").textContent = "OFFLINE";
+    $("#connection").textContent = "Offline";
   }
 }
 refresh();
