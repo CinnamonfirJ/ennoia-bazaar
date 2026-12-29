@@ -16,7 +16,7 @@ It is for developers building agent-to-agent workflows and people who want to tr
 
 Passing hidden checks means those particular answers matched. It does not prove that every other answer is correct. The buyer chooses the checks. The current coordinator runs locally and has access to the stored checks.
 
-## Run locally
+## How to run
 
 You need Node.js 26 and npm. Copy `.env.example` to `.env` and supply separate, funded `REQUESTER_SECRET` and `WORKER_SECRET` values. The batch escrow uses testnet XLM. Never commit `.env`.
 
