@@ -8,6 +8,7 @@ import { Escrow } from "./escrow.ts";
 const port = Number(process.env.PORT || 4317);
 const host = "127.0.0.1";
 const origin = "http://" + host + ":" + port;
+const onVercel = !!process.env.VERCEL;
 const url = (j: Job) => origin + "/quote?id=" + j.id + "&symbol=" + j.symbol;
 const live = process.env.NETWORK_MODE === "testnet";
 const escrowMode = process.env.NETWORK_MODE === "escrow";
@@ -18,9 +19,10 @@ app.enable("case sensitive routing");
 app.enable("strict routing");
 app.disable("x-powered-by");
 app.use((req, res, next) => {
+  const requestOrigin = onVercel ? "https://" + req.headers.host : origin;
   if (
-    req.headers.host !== host + ":" + port ||
-    (req.headers.origin && req.headers.origin !== origin)
+    (!onVercel && req.headers.host !== host + ":" + port) ||
+    (req.headers.origin && req.headers.origin !== requestOrigin)
   )
     return res.sendStatus(403);
   if (
@@ -68,9 +70,10 @@ const local: Rail = {
   },
 };
 const rail = live ? (await import("./stellar.ts")).stellar(app, url) : local;
-mkdirSync("data", { recursive: true });
+const dataDir = onVercel ? "/tmp/ennoia" : "data";
+mkdirSync(dataDir, { recursive: true });
 const market = new Market(
-  "data/" + (escrowMode ? "escrow-" + (process.env.BATCH_CONTRACT_ID || "default") : live ? process.env.CONTRACT_ID : "demo") + ".sqlite",
+  dataDir + "/" + (escrowMode ? "escrow-" + (process.env.BATCH_CONTRACT_ID || "default") : live ? process.env.CONTRACT_ID : "demo") + ".sqlite",
   rail,
 );
 app.get("/quote", (req, res) => {
@@ -220,7 +223,7 @@ app.use(((err, req, res, next) => {
     .slice(0, 240);
   res.status(409).json({ error: message });
 }) as express.ErrorRequestHandler);
-app.listen(port, host, (err?: Error) => {
+if (!onVercel) app.listen(port, host, (err?: Error) => {
   if (err) throw err;
   let running = false;
   if (!live && !escrowMode)
@@ -251,3 +254,4 @@ app.listen(port, host, (err?: Error) => {
     if (!market.busy) market.step().catch(() => {});
   }, 1500);
 });
+export default app;
