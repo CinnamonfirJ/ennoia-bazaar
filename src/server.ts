@@ -1,5 +1,5 @@
 import express from "express";
-import { Batches, catalog } from "./batches.ts";
+import { Batches, catalog, norm } from "./batches.ts";
 import { discover } from "./discovery.ts";
 import { randomUUID, generateKeyPairSync, sign, verify } from "node:crypto";
 import { Market, prices, tasks, type Job, type Rail } from "./market.ts";
@@ -113,7 +113,6 @@ app.post("/api/batches/discover", async (req, res) => {
 app.get("/api/batches", (_, res) => res.json({ ...batches.state(), asset: escrowMode ? "XLM" : "USDC", escrow: escrowMode }));
 app.post("/api/batches", async (req, res) => {
   if (live) throw Error("Use escrow mode for batch jobs.");
-  if (escrowMode && req.body.mode !== "web") throw Error("Contract jobs currently require public product links.");
   const job = batches.post(req.body);
   if (escrow) {
     const stored = batches.all().find((b) => b.id === job.id)!;
@@ -122,7 +121,7 @@ app.post("/api/batches", async (req, res) => {
       stored.chainSalt = posted.salt;
       stored.log.push({ at: Date.now(), text: "Escrow funded · " + posted.hash });
       batches.save(stored);
-      void escrow.runWeb(batches, stored.id, posted.salt);
+      if (stored.mode !== "manual") void escrow.runAuto(batches, stored.id, posted.salt);
     } catch (e) {
       stored.status = "Refunded";
       stored.errors = [String(e)];
@@ -142,8 +141,27 @@ app.post("/api/batches/:id/:action", async (req, res) => {
   )
     return res.sendStatus(403);
   if (escrow) {
-    if (action !== "cancel") throw Error("The automatic worker handles this contract job.");
-    await escrow.cancel(id);
+    const job = batches.all().find((b) => b.id === id)!;
+    if (action === "cancel") await escrow.cancel(id);
+    else if (action === "claim") await escrow.claim(id);
+    else if (action === "submit") {
+      if (!job.chainSalt || !Array.isArray(req.body.answers) || req.body.answers.length !== job.rows.length)
+        throw Error("Submit one answer per row.");
+      const answers = req.body.answers.map((value: unknown) => {
+        if (typeof value !== "string") throw Error("Answers must be text.");
+        return norm(value, job.kind);
+      });
+      const receipts = await escrow.finish(id, answers, job.checks, job.chainSalt);
+      batches.action(id, "submit", answers, receipts.prove);
+      batches.action(id, "settle");
+      const settled = batches.all().find((b) => b.id === id)!;
+      if (settled.status === "Failed") {
+        settled.status = "Refunded";
+        settled.log.push({ at: Date.now(), text: "Escrow refunded · " + receipts.prove });
+        batches.save(settled);
+      }
+      return res.json(batches.state().jobs.find((b) => b.id === id));
+    }
   }
   res.json(batches.action(id, action, req.body.answers));
 });
@@ -215,7 +233,15 @@ app.listen(port, host, (err?: Error) => {
     }, 1800);
   console.log("Ennoia • " + origin + " • " + (escrowMode ? "Batch escrow" : rail.name));
   if (escrow) for (const job of batches.all()) {
-    if (job.chainSalt && ["Open", "Claimed"].includes(job.status)) void escrow.runWeb(batches, job.id, job.chainSalt);
+    if (job.chainSalt && job.mode !== "manual" && ["Open", "Claimed"].includes(job.status)) void escrow.runAuto(batches, job.id, job.chainSalt);
+  }
+  if (escrow) {
+    let expiring = false;
+    setInterval(async () => {
+      if (expiring) return;
+      expiring = true;
+      try { await escrow.expire(batches); } finally { expiring = false; }
+    }, 60000);
   }
   setInterval(() => {
     if (!market.busy) market.step().catch(() => {});

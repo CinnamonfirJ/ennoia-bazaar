@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { Address, Asset, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
-import type { Batches } from "./batches.ts";
+import { Address, Asset, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { catalog, type Batches } from "./batches.ts";
 import { collect } from "./prices.ts";
 
 const bytes = (b: Uint8Array) => xdr.ScVal.scvBytes(b);
@@ -66,6 +66,33 @@ export class Escrow {
   }
   claim(id: string) { return this.send(this.worker, "claim", [bytes(this.jobId(id)), Address.fromString(this.worker.publicKey()).toScVal()]); }
   cancel(id: string) { return this.send(this.buyer, "cancel", [bytes(this.jobId(id))]); }
+  timeout(id: string) { return this.send(this.buyer, "timeout", [bytes(this.jobId(id))]); }
+  async getJob(id: string): Promise<{ status: number; deadline: bigint; reveal_deadline: bigint }> {
+    const account = await this.server.getAccount(this.buyer.publicKey());
+    const tx = new TransactionBuilder(account, { fee: "1000000", networkPassphrase: Networks.TESTNET })
+      .addOperation(Operation.invokeContractFunction({ contract: this.contract, function: "get", args: [bytes(this.jobId(id))] })).setTimeout(30).build();
+    const simulation = await this.server.simulateTransaction(tx);
+    if (!rpc.Api.isSimulationSuccess(simulation) || !simulation.result?.retval) throw Error("Could not read escrow state");
+    return scValToNative(simulation.result.retval);
+  }
+  async expire(batches: Batches) {
+    for (const job of batches.all()) {
+      if (!job.chainSalt || ["Paid", "Refunded"].includes(job.status)) continue;
+      try {
+        const chain = await this.getJob(job.id);
+        let receipt = "";
+        if ([0, 1].includes(chain.status) && Date.now() >= Number(chain.deadline) * 1000 + 5000 ||
+            [2, 3].includes(chain.status) && Date.now() >= Number(chain.reveal_deadline) * 1000 + 5000)
+          receipt = await this.timeout(job.id);
+        else if (![4, 5].includes(chain.status)) continue;
+        const current = batches.all().find((item) => item.id === job.id)!;
+        if (["Paid", "Refunded"].includes(current.status)) continue;
+        current.status = chain.status === 2 || chain.status === 4 ? "Paid" : "Refunded";
+        current.log.push({ at: Date.now(), text: "Escrow " + current.status.toLowerCase() + (receipt ? " · " + receipt : "") });
+        batches.save(current);
+      } catch (error) { console.error("Escrow timeout", error); }
+    }
+  }
   async finish(id: string, answers: string[], checks: Check[], checkSalt: string) {
     const job = bytes(this.jobId(id));
     const answerSalts = answers.map(() => randomBytes(32));
@@ -81,21 +108,37 @@ export class Escrow {
     const prove = await this.send(this.worker, "prove", [job, vector(proofs)]);
     return { submit, reveal, prove };
   }
-  async runWeb(batches: Batches, id: string, salt: string) {
+  async runAuto(batches: Batches, id: string, salt: string) {
     const b = batches.all().find((job) => job.id === id)!;
     try {
-      const { output, errors } = await collect(b.rows, b.query || "", () => {});
-      if (errors.some(Boolean)) {
-        await this.cancel(id);
-        const j = batches.all().find((job) => job.id === id)!;
-        j.errors = errors; j.status = "Refunded"; batches.save(j);
-        return;
-      }
-      if (b.status === "Open") {
+      let answers: string[];
+      let output: Awaited<ReturnType<typeof collect>>["output"] | undefined;
+      if (b.mode === "web") {
+        const gathered = await collect(b.rows, b.query || "", () => {});
+        if (gathered.errors.some(Boolean)) {
+          await this.cancel(id);
+          const j = batches.all().find((job) => job.id === id)!;
+          j.errors = gathered.errors; j.status = "Refunded"; batches.save(j);
+          return;
+        }
+        output = gathered.output;
+        answers = output.map((x) => x.amount);
+      } else if (b.mode === "sum") {
+        answers = b.rows.map((row) => String(row.split(",").reduce((n, value) => n + Number(value), 0)));
+      } else if (b.mode === "honest") answers = catalog;
+      else if (b.mode === "lazy") answers = b.rows.map(() => "399");
+      else throw Error("Manual jobs need a worker submission");
+      const chain = await this.getJob(id);
+      if (chain.status === 0) {
         await this.claim(id);
         batches.action(id, "claim");
+      } else if (chain.status === 1 && b.status === "Open") {
+        const j = batches.all().find((job) => job.id === id)!;
+        j.status = "Claimed";
+        batches.save(j);
+      } else if (chain.status !== 1) {
+        throw Error("Escrow already has a submission; awaiting reconciliation");
       }
-      const answers = output.map((x) => x.amount);
       const receipts = await this.finish(id, answers, b.checks, salt);
       batches.action(id, "submit", answers, receipts.prove, output);
       batches.action(id, "settle");

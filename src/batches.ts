@@ -45,7 +45,7 @@ function clean(x: unknown, max = 180) {
   );
   return x.trim();
 }
-function norm(x: string, kind: string) {
+export function norm(x: string, kind: string) {
   const v = clean(x);
   if (kind === "category") return v.toLowerCase();
   validate(
@@ -169,7 +169,7 @@ export class Batches {
     const reward = Math.round(Number(data.reward) * 100);
     validate(
       reward >= 2 && reward <= this.state().available,
-      "Reward must be at least 0.02 USDC and within the remaining daily budget.",
+      "Reward must be at least 0.02 " + (process.env.NETWORK_MODE === "escrow" ? "XLM" : "USDC") + " and within the remaining daily budget.",
     );
     const id = randomUUID(),
       salt = randomBytes(32).toString("hex"),

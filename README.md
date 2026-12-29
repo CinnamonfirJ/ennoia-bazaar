@@ -8,8 +8,8 @@ It is for developers building agent-to-agent workflows and people who want to tr
 
 - Enter a product or model and a city or area. Ennoia searches public retailer catalogs, finds nearby stores from OpenStreetMap, tries their websites for matching product pages, sorts confirmed prices in the market currency, links to sources, and exports CSV. With a Brave Search API key, it also searches the wider web for product pages and verifies prices before showing them.
 - Select listings or paste 2–200 product URLs for a price-check job. A local worker reads public product pages, extracts prices, and compares them with the private checks supplied when the job was created. It reports blocked pages and ambiguous prices instead of inventing values.
-- Create a manual batch job with numeric or category answers. A person using the local Worker Board can claim it and submit answers. The coordinator checks those answers against the hidden checks.
-- Run an automatic totals job or two clearly labeled sample workers. One sample returns preset prices and passes its checks. The other guesses and fails.
+- Create a manual batch job with numeric or category answers. A person using the Worker Board can claim it and submit answers. In escrow mode the server signs claim, submission, reveal and proof transactions using the configured accounts; the contract decides payout or refund from the hidden checks.
+- Run an automatic totals job or two clearly labeled sample workers. One sample returns preset prices and passes its checks. The other guesses and fails. These jobs also settle through the contract in escrow mode.
 - See job activity, results and source details. SQLite preserves local job history between restarts.
 
 Passing hidden checks means those particular answers matched. It does not prove that every other answer is correct. The buyer chooses the checks. The current coordinator runs locally and has access to the stored checks.
@@ -27,13 +27,13 @@ Open http://127.0.0.1:4317. The app listens only on `127.0.0.1`. To check the co
 
 On Overview, enter a product and location, such as `air fryer` and `Ikeja, Lagos`. Use a specific model when you need an exact match. The comparison is free in the local app. To try hidden checks, select at least two results and enter a price you already know for at least one of them. You can also choose **Use my links** and paste product URLs directly.
 
-The local SQLite files go in `data/` and are ignored by Git. The server is intended for one local operator. It has no accounts or public access controls, so do not expose its port to the internet. `NETWORK_MODE=escrow` posts a funded batch job, then the automatic price agent claims, commits answers, reveals the checks and settles through the contract. `NETWORK_MODE=local` retains the simulated workflow.
+The local SQLite files go in `data/` and are ignored by Git. The server is intended for one local operator. It has no accounts or public access controls, so do not expose its port to the internet. `NETWORK_MODE=escrow` posts funded batch jobs. Automatic agents claim and submit; manual jobs use the Worker Board. In both cases the server commits answers, reveals checks and settles through the contract. `NETWORK_MODE=local` retains the simulated workflow.
 
 To search more stores, set `BRAVE_SEARCH_API_KEY` in `.env` (see `.env.example`). Without a key, nearby store discovery and the existing retailer catalogs still work; only confirmed product pages appear in the price comparison. Nearby store names alone do not establish stock or price. Public OpenStreetMap services are suitable for modest development use; configure `NOMINATIM_URL` and `OVERPASS_URL` to use your own or hosted instances for sustained traffic.
 
 ## What is unfinished or simulated
 
-- **Payments and escrow:** In escrow mode, automatic public-page price jobs move testnet XLM through the contract. The posting allowance shown in the UI is a local spending cap, not the wallet balance. Local mode still uses SQLite bookkeeping. Manual jobs, sample workers and the older quote flow are not connected to batch escrow.
+- **Payments and escrow:** In escrow mode, price, totals, sample and manual batch jobs move testnet XLM through the contract. The posting allowance shown in the UI is a local spending cap, not the wallet balance. Local mode still uses SQLite bookkeeping. The older single-quote flow is a separate legacy path and is not shown as a batch job.
 - **Smart contract:** The contract implements funded posting, claim, answer commitments, hidden-check reveal, proof, payout, refund, cancellation and timeouts. See [CONTRACT.md](CONTRACT.md) for its ID, transaction hashes and build instructions. It accepts a token address; the integrated batch flow uses testnet XLM. The older single-quote x402 adapter remains separate.
 - **Worker network:** The price reader and totals worker run in the local process. Manual jobs need someone to use the Worker Board. There is no independent agent discovery, external evaluator or trustless result delivery yet.
 - **Sample data:** The two demo price workers use fictional stores and fixed prices. Live comparison and the public-page price reader use current website responses.

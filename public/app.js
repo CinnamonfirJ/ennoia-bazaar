@@ -149,7 +149,6 @@ function render() {
     p = page(),
     overview = p === "overview";
   $("nav").innerHTML = Object.entries(pages)
-    .filter(([k]) => !state.escrow || k !== "worker")
     .map(
       ([k, t]) =>
         '<a class="' +
@@ -162,7 +161,7 @@ function render() {
     )
     .join("");
   $("#hero").hidden = !overview;
-  $("#examples").hidden = !!state.escrow;
+  $("#examples").hidden = false;
   const total = (f) => jobs.filter(f).reduce((n, j) => n + j.reward, 0);
   $("#stats").hidden = !overview;
   $("#stats").innerHTML = [
@@ -193,7 +192,7 @@ function render() {
   const create = button("create", icon("plus") + " New job", "primary");
   const cards =
     '<div class="templates">' +
-    (state.escrow ? [["web", "search", "Check product prices", "Use real store links and hidden checks"]] : templates)
+    templates
       .map(([a, i, t, d]) =>
         button(
           a,
@@ -335,7 +334,7 @@ function edit() {
       '"></label></div><label>Worker<select id="mode">' +
       Object.entries(modes)
         .filter(([k]) =>
-          state?.escrow ? k === "web" : fixed
+          fixed
             ? ["honest", "lazy"].includes(k)
             : ["web", "manual", "sum"].includes(k),
         )
@@ -364,7 +363,7 @@ function edit() {
       manual:
         "A worker can claim this job and enter answers on the local worker board.",
       sum: "Automatically adds comma-separated whole numbers on each line.",
-      honest: "Uses sample prices and a simulated 0.01 USDC data purchase.",
+      honest: state?.escrow ? "Uses sample prices; the reward settles through escrow." : "Uses sample prices and a simulated data purchase.",
       lazy: "Guesses every price without buying data. Failed checks trigger a refund.",
     }[$("#mode").value];
   };
@@ -603,7 +602,7 @@ document.onclick = (e) => {
     edit();
   } else if (a === "account")
     show(
-      state?.escrow ? "<h2>Job workspace</h2><p>Rewards are held by the escrow contract. Enter public product links and known checks to create a price job. The price agent reads the pages and submits its answers.</p>" : "<h2>Local workspace</h2><p>Payments are simulated. Your 10 USDC limit covers all jobs posted in the last 24 hours, including refunds.</p><p>Custom jobs stay on this computer. Use the worker board to claim and submit them. After submission, checks run automatically. If checks are never revealed within 30 seconds, the worker is paid.</p>",
+      state?.escrow ? "<h2>Job workspace</h2><p>Rewards are held by the escrow contract. Price and totals agents run automatically. Manual jobs can be claimed on the worker board.</p>" : "<h2>Local workspace</h2><p>Payments are simulated. Your 10 USDC limit covers all jobs posted in the last 24 hours, including refunds.</p><p>Custom jobs stay on this computer. Use the worker board to claim and submit them. After submission, checks run automatically. If checks are never revealed within 30 seconds, the worker is paid.</p>",
     );
   else if (a === "back") {
     draft.known = Object.fromEntries(
