@@ -1,5 +1,6 @@
 import { load } from "cheerio";
 import { publicURL } from "./prices.ts";
+import { nearbyStores, nearbyWebsiteOffers, webOffers } from "./web-discovery.ts";
 type Offer = {
   name: string;
   store: string;
@@ -37,7 +38,7 @@ export function relevant(name: string, query: string) {
   if (model && !parts.join("").includes(model[1].toLowerCase() + model[2]))
     return false;
   const accessory =
-    /\b(cases?|cover|protector|replacement|charger|adapter|cable|remote|stand|strap|mount|pouch|bag|sleeve|skin|liners?|spare|repair|empty box|for parts|screen guard|charging pad|earpiece|film|screen replacement|pouch|protective|silicone|paper|basket|accessories|housing|bracket|dock|power bank|thumb grips?)\b/i;
+    /\b(cases?|cover|protector|replacement|charger|charging|storage|wall.mount(?:ed)?|adapter|cable|remote|stand|strap|mount|pouch|bag|sleeve|skin|liners?|spare|repair|empty box|for parts|screen guard|charging pad|earpiece|film|screen replacement|pouch|protective|silicone|paper|basket|accessories|housing|bracket|dock|power bank|thumb grips?)\b/i;
   if (accessory.test(name) && !accessory.test(query)) return false;
   if (
     /\b(apartment|shortlet|bedroom|duplex|sticker|stickers|compatible with|cooling system)\b/i.test(
@@ -324,6 +325,16 @@ export async function discover(input: string, location: string) {
       })(),
     );
   await Promise.all(tasks);
+  const [web, nearby] = await Promise.all([
+    webOffers(query, location, code, currency).catch(() => { unavailable.push("Web search"); return []; }),
+    nearbyStores(location).catch(() => { unavailable.push("Nearby stores"); return []; }),
+  ]);
+  if (process.env.BRAVE_SEARCH_API_KEY) checked.push("Web search");
+  offers.push(...web);
+  if (nearby.length) {
+    offers.push(...await nearbyWebsiteOffers(query, nearby, currency));
+    checked.push("Nearby store websites");
+  }
   const results = [...new Map(offers.map((o) => [o.url, o])).values()].sort(
     (a, b) => a.price - b.price,
   );
@@ -335,6 +346,7 @@ export async function discover(input: string, location: string) {
     checked,
     unavailable,
     results,
+    nearby,
     local: !!id && checked.includes("Jiji"),
   };
 }

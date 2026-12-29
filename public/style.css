@@ -717,6 +717,31 @@ dialog .primary {
 #comparison .tools button {
   justify-content: center;
 }
+.nearby-stores {
+  border-top: 1px solid var(--line);
+  padding: 20px 0;
+  margin-bottom: 18px;
+}
+.nearby-stores h3 {
+  margin: 0 0 6px;
+}
+.nearby-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  max-height: 280px;
+  overflow: auto;
+  margin: 14px 0;
+}
+.nearby-list article {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #1c2430;
+}
+.nearby-list small { color: #9bc8f5; }
 @media (max-width: 730px) {
   #start #place {
     border: 0;

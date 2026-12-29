@@ -1,12 +1,20 @@
-# Ennoia batch settlement handoff
+# Ennoia escrow contract
 
-The contract is maintained separately. These are interface requirements, pending agreement with its author. The TypeScript reference model is src/batches.ts. The earlier single-quote adapter in src/stellar.ts cannot settle batches.
+`contract/src/lib.rs` is the Soroban escrow contract. It is deployed on Stellar testnet at `CCBSBUAMA6XDJRYFQSZHE5SDLKDPZDE6BXUNYWSW5K4GH2EGVZFDWD74`.
 
-1. At posting, bind an immutable job ID, requester, ordered rows, answer type, check count, salted commitment to private index/value pairs, reward, token and deadlines. Hold the reward and enforce spending authority. The worker must have no access to the test positions or values.
-2. Allow one authenticated claim. Permit cancellation before claim, and refund if the worker misses the submission deadline.
-3. Lock one complete ordered answer commitment from the worker before any reveal. Reject replacements. Agree on canonical serialization and test vectors with the backend. The local service uses SHA-256 over JSON arrays with a private salt and normalized checks. It is a single-process reference, not a protocol for independent signers.
-4. Verify the committed checks, then compare every checked answer against the locked submission. Require all matches. Pay and unlock the full answer set together. A mismatch should withhold results and refund after the deadline. A missing buyer reveal after valid worker lock must allow worker payout. Prevent duplicate claims, releases and refunds.
-5. Define private result delivery before deployment. Never submit plaintext private answers to a public ledger. Hashes alone do not deliver data or guarantee its availability. Specify proof or key-release mechanics with the contract team before advertising trustless exchange.
-6. Expose job state, deadlines, proof references, outcome and payment hashes for reconciliation. Test altered commitments, unauthorized actions, silent buyer, worker timeout and balance changes with funded testnet accounts.
+The buyer calls `post` with an authenticated token transfer, an immutable job ID, a rows hash, a salted checks hash, a row count, and a deadline. A worker calls `claim`, then `submit` with one commitment per answer. The buyer reveals the checks after submission. The worker calls `prove` with the checked values and salts. Correct proofs pay the worker; incorrect proofs refund the buyer. `timeout` refunds an unsubmitted job and pays a worker if the buyer does not reveal in time. `cancel` refunds an unclaimed job. The contract prevents a second settlement.
 
-The current worker data purchase uses a local sample endpoint. The existing Stellar x402 integration protects /quote only. Connect a batch data provider and check the correct asset, amount, network and destination before live purchases.
+Hash construction uses Soroban XDR values, then SHA-256. The checks hash is `sha256((job_id, ordered_checks, salt).to_xdr())`. Each answer commitment is `sha256((row_index, answer, salt).to_xdr())`. Checks must be ordered by increasing index. The backend's current JSON hashing is a separate local protocol and needs conversion before it can call this contract.
+
+The contract holds a Soroban token address supplied by the buyer. It does not restrict that token to USDC. The deployed contract is not yet connected to the website's batch API, so website rewards still use local bookkeeping. The contract also does not deliver private complete results: only checked values are revealed on chain, while the remaining committed answers require an off-chain delivery channel. The rows hash is stored as an immutable reference to the task, but the task document and its availability live off chain.
+
+Build with Rust and the `wasm32v1-none` target:
+
+```bash
+stellar contract build --manifest-path contract/Cargo.toml
+cargo test --manifest-path contract/Cargo.toml
+```
+
+To deploy a build using the JavaScript SDK, fund a testnet account and set `DEPLOYER_SECRET`, then run `node scripts/deploy-testnet.mjs`. Keep the account seed outside Git. The deployment WASM hash is `1f39a1ddda6c264ee42c87a33a49080a1da52fd3960825e2dd0370ca483bdedb`, the upload transaction is `b1fc0215945350710f0b06566302e92990e0da70afba01dc48d3ad8b7339f615`, and the deployment transaction is `8ed1d6b4d7d548e4de38c5f0cbd4725d210816df39154032e49365a6a9d88555`.
+
+The funded smoke test `node scripts/smoke-testnet.mjs` posted 0.1 XLM into escrow and successfully cancelled the job. Its posting transaction is `8d8ab816ed1f0634edaaf4a6930f9803b1e06dbdb6a676f02ad9fee8b4ac214a` and cancellation transaction is `8fba995f245a6ec0ceed9ab97b6c76712ee4cedfbc81d1cfeb10c7e719ff145d`.

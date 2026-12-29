@@ -6,3 +6,5 @@ target/
 *.sqlite*
 *.log
 data/
+.stellar-keys/
+contract/test_snapshots/

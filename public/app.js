@@ -681,6 +681,7 @@ function compareView() {
     checked,
     unavailable,
     currency,
+    nearby = [],
   } = comparisonData;
   const local = results.filter((o) => o.area);
   const stores = [...new Set(results.map((o) => o.store))];
@@ -755,6 +756,9 @@ function compareView() {
           : "No matching listings found. Try a shorter model name or a larger nearby city.") +
         "</p>") +
     "</div>" +
+    (nearby.length
+      ? '<section class="nearby-stores"><h3>Stores near ' + esc(place) + '</h3><p>These stores are nearby. Product availability and prices have not been confirmed.</p><div class="nearby-list">' + nearby.map((store) => '<article><b>' + esc(store.name) + '</b><small>' + esc(store.distanceKm) + ' km away' + (store.address ? ' · ' + esc(store.address) : '') + '</small>' + (store.website ? '<a href="' + esc(store.website) + '" target="_blank" rel="noopener noreferrer">Store website ↗</a>' : '') + '</article>').join('') + '</div><small>Store locations: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></small></section>'
+      : '') +
     '<div class="section"><small>Select two or more listings for optional hidden checks.</small><button class="primary" id="verify">Check prices</button></div>' +
     "<small>" +
     esc(

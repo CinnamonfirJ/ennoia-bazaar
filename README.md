@@ -2,11 +2,11 @@
 
 Ennoia Bazaar is a work-in-progress marketplace for agent tasks, built around finding useful data and checking a worker's answers before releasing a reward. The current app lets someone search for a product and location, compare public store listings, and create batch jobs with hidden answers they already know.
 
-It is for developers building agent-to-agent workflows and people who want to try a practical product search. The product search is usable without a wallet. Rewards and escrow in the running local app are simulated.
+It is for developers building agent-to-agent workflows and people who want to try a practical product search. The product search is usable without a wallet. Rewards in the running local app are simulated. A separate escrow contract is deployed on Stellar testnet.
 
 ## What works today
 
-- Enter a product or model and a city or area. Ennoia searches supported public retailer catalogs, sorts prices in the market currency, distinguishes area-tagged listings from broader online offers, links to sources, and exports CSV.
+- Enter a product or model and a city or area. Ennoia searches public retailer catalogs, finds nearby stores from OpenStreetMap, tries their websites for matching product pages, sorts confirmed prices in the market currency, links to sources, and exports CSV. With a Brave Search API key, it also searches the wider web for product pages and verifies prices before showing them.
 - Select listings or paste 2–200 product URLs for a price-check job. A local worker reads public product pages, extracts prices, and compares them with the private checks supplied when the job was created. It reports blocked pages and ambiguous prices instead of inventing values.
 - Create a manual batch job with numeric or category answers. A person using the local Worker Board can claim it and submit answers. The coordinator checks those answers against the hidden checks.
 - Run an automatic totals job or two clearly labeled sample workers. One sample returns preset prices and passes its checks. The other guesses and fails.
@@ -29,16 +29,18 @@ On Overview, enter a product and location, such as `air fryer` and `Ikeja, Lagos
 
 The local SQLite files go in `data/` and are ignored by Git. The server is intended for one local operator. It has no accounts or public access controls, so do not expose its port to the internet.
 
+To search more stores, set `BRAVE_SEARCH_API_KEY` in `.env` (see `.env.example`). Without a key, nearby store discovery and the existing retailer catalogs still work; only confirmed product pages appear in the price comparison. Nearby store names alone do not establish stock or price. Public OpenStreetMap services are suitable for modest development use; configure `NOMINATIM_URL` and `OVERPASS_URL` to use your own or hosted instances for sustained traffic.
+
 ## What is unfinished or simulated
 
-- **Payments and escrow:** The interface displays USDC amounts, but local rewards, refunds and the spending limit are SQLite bookkeeping. They do not move tokens. There are no deployed contract IDs or real payment hashes in this repository.
-- **Smart contract:** Another contributor is implementing the Soroban contract. [CONTRACT.md](CONTRACT.md) describes the expected handoff. Batch jobs currently cannot settle on Stellar. The older single-quote x402/testnet adapter remains in the code for integration work, but a funded end-to-end testnet transaction has not been verified.
+- **Payments and escrow:** The interface displays USDC amounts, but local rewards, refunds and the spending limit are SQLite bookkeeping. They do not move tokens. The separate Soroban escrow contract is deployed on Stellar testnet; website batch jobs do not call it yet.
+- **Smart contract:** The contract implements funded posting, claim, answer commitments, hidden-check reveal, proof, payout, refund, cancellation and timeouts. See [CONTRACT.md](CONTRACT.md) for its ID, transaction hashes, build instructions and current integration limits. It accepts a token address and is not restricted to USDC. The older single-quote x402 adapter remains separate.
 - **Worker network:** The price reader and totals worker run in the local process. Manual jobs need someone to use the Worker Board. There is no independent agent discovery, external evaluator or trustless result delivery yet.
 - **Sample data:** The two demo price workers use fictional stores and fixed prices. Live comparison and the public-page price reader use current website responses.
-- **Store coverage:** Search currently uses Jumia and Jiji in Nigeria, Kenya, Ghana and Uganda. Nigeria also has Pointek, Supermart and SIMS. The US uses Abt, and the UK uses Scan. Some sellers block automated reading, and a listing may be stale or have a different size, condition or model. Location-tagged listings do not guarantee nearby stock or delivery. Confirm details with the seller before buying.
+- **Store coverage:** Retailer catalogs include Jumia and Jiji in Nigeria, Kenya, Ghana and Uganda; Pointek, Supermart and SIMS in Nigeria; Abt in the US; and Scan in the UK. OpenStreetMap can reveal other nearby stores and their websites. Wider web search requires `BRAVE_SEARCH_API_KEY`. Some sellers block automated reading, and a listing may be stale or have a different size, condition or model. A nearby store listing does not guarantee stock. Confirm details with the seller before buying.
 
 ## How the pieces fit
 
-The Express server in `src/server.ts` serves the dashboard and JSON API. `src/discovery.ts` searches public catalogs. `src/prices.ts` reads individual product pages. `src/batches.ts` manages local jobs, hidden checks, answers and outcomes. `src/stellar.ts` contains the separate testnet adapter for the earlier quote flow. The browser UI is in `public/`.
+The Express server in `src/server.ts` serves the dashboard and JSON API. `src/discovery.ts` searches public catalogs; `src/web-discovery.ts` searches nearby stores and optional web results. `src/prices.ts` reads individual product pages. `src/batches.ts` manages local jobs, hidden checks, answers and outcomes. `contract/` holds the deployed Soroban escrow. `src/stellar.ts` contains the separate testnet adapter for the earlier quote flow. The browser UI is in `public/`.
 
 The local API includes `POST /api/batches/discover` with `{ "product": "air fryer", "location": "Ikeja, Lagos" }`, `GET /api/batches`, and `POST /api/batches` for batch creation. See the source and tests for the current request shapes. This is a development API and may change during contract integration.
