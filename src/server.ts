@@ -74,6 +74,7 @@ const market = new Market(
   rail,
 );
 app.get("/quote", (req, res) => {
+  if (escrowMode) return res.sendStatus(404);
   const id = String(req.query.id),
     symbol = String(req.query.symbol);
   if (!tasks.some((t) => t === symbol) || !/^[a-f0-9-]{36}$/.test(id))
@@ -166,6 +167,7 @@ app.post("/api/batches/:id/:action", async (req, res) => {
   res.json(batches.action(id, action, req.body.answers));
 });
 app.get("/sample-data/:id", (req, res) => {
+  if (escrowMode) return res.sendStatus(404);
   const challenge = "catalog:" + req.params.id + ":1";
   const sig = req.get("X-Demo-Signature");
   if (!sig) return res.status(402).json({ challenge });
@@ -200,12 +202,14 @@ async function buyCatalog(id: string) {
   if (!response.ok) throw Error("Sample payment failed");
   return response.json();
 }
-app.get("/api/state", (_, res) => res.json(market.state()));
+app.get("/api/state", (_, res) => escrowMode ? res.sendStatus(404) : res.json(market.state()));
 app.post("/api/intents", async (req, res) => {
+  if (escrowMode) return res.sendStatus(404);
   const { symbol, reward, id } = req.body;
   res.status(201).json(await market.post(symbol, reward, id));
 });
 app.post("/api/intents/:id/:action", async (req, res) => {
+  if (escrowMode) return res.sendStatus(404);
   const { id, action } = req.params;
   if (!["cancel", "retry"].includes(action)) return res.sendStatus(404);
   res.json(await market.step(id, action));
@@ -243,7 +247,7 @@ app.listen(port, host, (err?: Error) => {
       try { await escrow.expire(batches); } finally { expiring = false; }
     }, 60000);
   }
-  setInterval(() => {
+  if (!escrowMode) setInterval(() => {
     if (!market.busy) market.step().catch(() => {});
   }, 1500);
 });

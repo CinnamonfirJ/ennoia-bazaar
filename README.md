@@ -33,7 +33,7 @@ To search more stores, set `BRAVE_SEARCH_API_KEY` in `.env` (see `.env.example`)
 
 ## What is unfinished or simulated
 
-- **Payments and escrow:** In escrow mode, price, totals, sample and manual batch jobs move testnet XLM through the contract. The posting allowance shown in the UI is a local spending cap, not the wallet balance. Local mode still uses SQLite bookkeeping. The older single-quote flow is a separate legacy path and is not shown as a batch job.
+- **Payments and escrow:** In escrow mode, price, totals, sample and manual batch jobs move testnet XLM through the contract. The posting allowance shown in the UI is a local spending cap, not the wallet balance. Local mode still uses SQLite bookkeeping. The older single-quote API is disabled in escrow mode.
 - **Smart contract:** The contract implements funded posting, claim, answer commitments, hidden-check reveal, proof, payout, refund, cancellation and timeouts. See [CONTRACT.md](CONTRACT.md) for its ID, transaction hashes and build instructions. It accepts a token address; the integrated batch flow uses testnet XLM. The older single-quote x402 adapter remains separate.
 - **Worker network:** The price reader and totals worker run in the local process. Manual jobs need someone to use the Worker Board. There is no independent agent discovery, external evaluator or trustless result delivery yet.
 - **Sample data:** The two demo price workers use fictional stores and fixed prices. Live comparison and the public-page price reader use current website responses.
