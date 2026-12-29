@@ -4,12 +4,14 @@ import { discover } from "./discovery.ts";
 import { randomUUID, generateKeyPairSync, sign, verify } from "node:crypto";
 import { Market, prices, tasks, type Job, type Rail } from "./market.ts";
 import { mkdirSync } from "node:fs";
+import { Escrow } from "./escrow.ts";
 const port = Number(process.env.PORT || 4317);
 const host = "127.0.0.1";
 const origin = "http://" + host + ":" + port;
 const url = (j: Job) => origin + "/quote?id=" + j.id + "&symbol=" + j.symbol;
 const live = process.env.NETWORK_MODE === "testnet";
-if (!["local", "testnet"].includes(process.env.NETWORK_MODE || "local"))
+const escrowMode = process.env.NETWORK_MODE === "escrow";
+if (!["local", "testnet", "escrow"].includes(process.env.NETWORK_MODE || "local"))
   throw Error("Invalid network");
 const app = express();
 app.enable("case sensitive routing");
@@ -68,7 +70,7 @@ const local: Rail = {
 const rail = live ? (await import("./stellar.ts")).stellar(app, url) : local;
 mkdirSync("data", { recursive: true });
 const market = new Market(
-  "data/" + (live ? process.env.CONTRACT_ID : "demo") + ".sqlite",
+  "data/" + (escrowMode ? "escrow-" + (process.env.BATCH_CONTRACT_ID || "default") : live ? process.env.CONTRACT_ID : "demo") + ".sqlite",
   rail,
 );
 app.get("/quote", (req, res) => {
@@ -103,16 +105,34 @@ app.get("/quote", (req, res) => {
   );
 });
 const batches = new Batches(market.db);
+const escrow = escrowMode ? new Escrow() : null;
 app.post("/api/batches/discover", async (req, res) => {
   const { product, location } = req.body;
   res.json(await discover(product, location));
 });
-app.get("/api/batches", (_, res) => res.json(batches.state()));
-app.post("/api/batches", (req, res) => {
-  if (live) throw Error("Batch contract unavailable. Start in local mode.");
-  res.status(201).json(batches.post(req.body));
+app.get("/api/batches", (_, res) => res.json({ ...batches.state(), asset: escrowMode ? "XLM" : "USDC", escrow: escrowMode }));
+app.post("/api/batches", async (req, res) => {
+  if (live) throw Error("Use escrow mode for batch jobs.");
+  if (escrowMode && req.body.mode !== "web") throw Error("Contract jobs currently require public product links.");
+  const job = batches.post(req.body);
+  if (escrow) {
+    const stored = batches.all().find((b) => b.id === job.id)!;
+    try {
+      const posted = await escrow.post(stored.id, stored.rows, stored.checks, stored.reward);
+      stored.chainSalt = posted.salt;
+      stored.log.push({ at: Date.now(), text: "Escrow funded · " + posted.hash });
+      batches.save(stored);
+      void escrow.runWeb(batches, stored.id, posted.salt);
+    } catch (e) {
+      stored.status = "Refunded";
+      stored.errors = [String(e)];
+      batches.save(stored);
+      throw e;
+    }
+  }
+  res.status(201).json(batches.state().jobs.find((b) => b.id === job.id));
 });
-app.post("/api/batches/:id/:action", (req, res) => {
+app.post("/api/batches/:id/:action", async (req, res) => {
   const { id, action } = req.params;
   if (
     !["cancel", "claim", "submit"].includes(action) ||
@@ -121,6 +141,10 @@ app.post("/api/batches/:id/:action", (req, res) => {
       .some((b) => b.id === id && (action === "cancel" || b.mode === "manual"))
   )
     return res.sendStatus(403);
+  if (escrow) {
+    if (action !== "cancel") throw Error("The automatic worker handles this contract job.");
+    await escrow.cancel(id);
+  }
   res.json(batches.action(id, action, req.body.answers));
 });
 app.get("/sample-data/:id", (req, res) => {
@@ -177,7 +201,7 @@ app.use(((err, req, res, next) => {
 app.listen(port, host, (err?: Error) => {
   if (err) throw err;
   let running = false;
-  if (!live)
+  if (!live && !escrowMode)
     setInterval(async () => {
       if (running) return;
       running = true;
@@ -189,7 +213,10 @@ app.listen(port, host, (err?: Error) => {
         running = false;
       }
     }, 1800);
-  console.log("Ennoia • " + origin + " • " + rail.name);
+  console.log("Ennoia • " + origin + " • " + (escrowMode ? "Batch escrow" : rail.name));
+  if (escrow) for (const job of batches.all()) {
+    if (job.chainSalt && ["Open", "Claimed"].includes(job.status)) void escrow.runWeb(batches, job.id, job.chainSalt);
+  }
   setInterval(() => {
     if (!market.busy) market.step().catch(() => {});
   }, 1500);

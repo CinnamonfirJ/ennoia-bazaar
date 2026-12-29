@@ -35,6 +35,7 @@ let state,
   search = "",
   draft,
   timeout;
+const unit = () => state?.asset || "USDC";
 const page = () =>
   Object.hasOwn(pages, location.hash.slice(1))
     ? location.hash.slice(1)
@@ -132,7 +133,7 @@ function list() {
           j.status +
           "</span><b>" +
           money(j.reward) +
-          " USDC</b>" +
+          " " + unit() + "</b>" +
           icon("chevron-right") +
           "</button>",
       )
@@ -148,6 +149,7 @@ function render() {
     p = page(),
     overview = p === "overview";
   $("nav").innerHTML = Object.entries(pages)
+    .filter(([k]) => !state.escrow || k !== "worker")
     .map(
       ([k, t]) =>
         '<a class="' +
@@ -160,16 +162,17 @@ function render() {
     )
     .join("");
   $("#hero").hidden = !overview;
+  $("#examples").hidden = !!state.escrow;
   const total = (f) => jobs.filter(f).reduce((n, j) => n + j.reward, 0);
   $("#stats").hidden = !overview;
   $("#stats").innerHTML = [
-    ["wallet", "Available budget", money(available), "USDC"],
-    ["lock-keyhole", "In escrow", money(total(open)), "USDC"],
+    ["wallet", state.escrow ? "Posting allowance" : "Available budget", money(available), unit()],
+    ["lock-keyhole", "In escrow", money(total(open)), unit()],
     [
       "circle-check",
       "Paid to workers",
       money(total((j) => j.status === "Paid")),
-      "USDC",
+      unit(),
     ],
     ["layers", "Active jobs", jobs.filter(open).length, ""],
   ]
@@ -190,7 +193,7 @@ function render() {
   const create = button("create", icon("plus") + " New job", "primary");
   const cards =
     '<div class="templates">' +
-    templates
+    (state.escrow ? [["web", "search", "Check product prices", "Use real store links and hidden checks"]] : templates)
       .map(([a, i, t, d]) =>
         button(
           a,
@@ -327,12 +330,12 @@ function edit() {
       (fixed || draft.mode === "sum"
         ? '<option value="number">Number</option>'
         : '<option value="number">Number</option><option value="category">Category</option>') +
-      '</select></label><label>Reward (USDC)<input type="number" step=".01" min=".02" required id="reward" value="' +
+      '</select></label><label>Reward (' + unit() + ')<input type="number" step=".01" min=".02" required id="reward" value="' +
       esc(draft.reward) +
       '"></label></div><label>Worker<select id="mode">' +
       Object.entries(modes)
         .filter(([k]) =>
-          fixed
+          state?.escrow ? k === "web" : fixed
             ? ["honest", "lazy"].includes(k)
             : ["web", "manual", "sum"].includes(k),
         )
@@ -431,7 +434,7 @@ function checks() {
       button("back", "Back") +
       '<button class="primary">Post job · ' +
       esc(draft.reward) +
-      " USDC</button></div></form>",
+      " " + unit() + "</button></div></form>",
   );
   const update = () => {
     if (draft.mode === "web")
@@ -494,7 +497,7 @@ function detail(id) {
       esc(j.title) +
       "</h2><p>" +
       money(j.reward) +
-      " USDC · " +
+      " " + unit() + " · " +
       j.rows.length +
       " rows · " +
       j.kind +
@@ -600,7 +603,7 @@ document.onclick = (e) => {
     edit();
   } else if (a === "account")
     show(
-      "<h2>Local workspace</h2><p>Payments are simulated. Your 10 USDC limit covers all jobs posted in the last 24 hours, including refunds.</p><p>Custom jobs stay on this computer. Use the worker board to claim and submit them. After submission, checks run automatically. If checks are never revealed within 30 seconds, the worker is paid.</p>",
+      state?.escrow ? "<h2>Job workspace</h2><p>Rewards are held by the escrow contract. Enter public product links and known checks to create a price job. The price agent reads the pages and submits its answers.</p>" : "<h2>Local workspace</h2><p>Payments are simulated. Your 10 USDC limit covers all jobs posted in the last 24 hours, including refunds.</p><p>Custom jobs stay on this computer. Use the worker board to claim and submit them. After submission, checks run automatically. If checks are never revealed within 30 seconds, the worker is paid.</p>",
     );
   else if (a === "back") {
     draft.known = Object.fromEntries(
@@ -882,7 +885,7 @@ window.onhashchange = () => {
 async function refresh() {
   try {
     const next = await api();
-    $("#connection").textContent = "Simulated payments";
+    $("#connection").textContent = next.escrow ? "Batch escrow connected" : "Simulated payments";
     if (JSON.stringify(next) !== JSON.stringify(state)) {
       const changed =
         selected &&

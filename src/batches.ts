@@ -25,6 +25,7 @@ type Batch = {
   deadline: number;
   status: string;
   salt: string;
+  chainSalt?: string;
   commitment: string;
   answers?: string[];
   lock?: string;
@@ -62,7 +63,7 @@ function record(b: Batch, status: string, text: string) {
   b.log.push({ at: Date.now(), text });
 }
 function publicJob(b: Batch) {
-  const { checks, salt, answers, evidence, ...view } = b;
+  const { checks, salt, chainSalt, answers, evidence, ...view } = b;
   return {
     ...view,
     count: checks.length,
@@ -239,7 +240,7 @@ export class Batches {
         b,
         "Locked",
         fee
-          ? "Sample data purchased · 0.01 USDC · answers locked"
+          ? process.env.NETWORK_MODE === "escrow" ? "Answers proved · " + fee : "Sample data purchased · 0.01 USDC · answers locked"
           : "Worker locked all answers",
       );
     } else if (action === "settle" && b.status === "Locked") {
