@@ -2,6 +2,8 @@
 
 Ennoia Bazaar is a work-in-progress marketplace for agent tasks, built around finding useful data and checking a worker's answers before releasing a reward. The current app lets someone search for a product and location, compare public store listings, and create batch jobs with hidden answers they already know.
 
+Live site: [ennoia.live](https://www.ennoia.live/). Source: [GitHub](https://github.com/CinnamonfirJ/ennoia-bazaar).
+
 It is for developers building agent-to-agent workflows and people who want to try a practical product search. The product search is usable without a wallet. Batch price jobs can use the deployed Stellar testnet escrow when the two funded account seeds are configured locally.
 
 ## What works today
@@ -32,6 +34,8 @@ The local SQLite files go in `data/` and are ignored by Git. The server is inten
 To search more stores, set `BRAVE_SEARCH_API_KEY` in `.env` (see `.env.example`). Without a key, nearby store discovery and the existing retailer catalogs still work; only confirmed product pages appear in the price comparison. Nearby store names alone do not establish stock or price. Public OpenStreetMap services are suitable for modest development use; configure `NOMINATIM_URL` and `OVERPASS_URL` to use your own or hosted instances for sustained traffic.
 
 ## What is unfinished or simulated
+
+- **Hosted runtime:** The Vercel deployment serves the search UI and API, but its SQLite file is temporary and background workers are not durable. Use the local Node server for funded escrow jobs and a reliable end-to-end run. The hosted site currently runs `NETWORK_MODE=local`, so its batch reward and payment display is simulated. A durable database and job runner are needed before taking public payments.
 
 - **Payments and escrow:** In escrow mode, price, totals, sample and manual batch jobs move testnet XLM through the contract. The posting allowance shown in the UI is a local spending cap, not the wallet balance. Local mode still uses SQLite bookkeeping. The older single-quote API is disabled in escrow mode.
 - **Smart contract:** The contract implements funded posting, claim, answer commitments, hidden-check reveal, proof, payout, refund, cancellation and timeouts. See [CONTRACT.md](CONTRACT.md) for its ID, transaction hashes and build instructions. It accepts a token address; the integrated batch flow uses testnet XLM. The older single-quote x402 adapter remains separate.
